@@ -799,7 +799,7 @@ async function start() {
   $('top').hidden = !!W;
   $('tab-story').textContent = example ? 'Example' : `${mine.n ? mine.n + '’s' : 'Their'} story`;
   $('copy').hidden = $('vs').hidden = example; // nothing to share or compare on the example
-  note(problem ? esc(problem) + ' Showing the example instead.' : example ? 'A real example. Open “Get yours” to make your own.'
+  note(problem ? esc(problem) + ' Showing the example instead.' : example ? `${esc(title(mine))} Wrapped. Open “Get yours” to make your own.`
     : W ? 'Built on your machine. Your share link holds numbers only, never your prompts.' : `${esc(mine.n || 'Someone')} shared this with you. Open “Get yours” to make your own.`);
   buildCards(mine, other);
   at = other ? cards.length - 1 : 0;
