@@ -7,6 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; font-src data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Claude Wrapped</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23D97757'/%3E%3Ccircle cx='34' cy='29' r='18' fill='%23F0EEE6'/%3E%3Cpath d='M21 38l-7 16 17-8z' fill='%23F0EEE6'/%3E%3C/svg%3E">
 <style>
   :root { --fg:#1F1E1D; --bg:#F0EEE6; --accent:#D97757; --hdr:58px; --dock:96px; --col:calc((100dvh - var(--hdr) - var(--dock) - 6px) * .5625); --sans:'DM Sans','Avenir Next','Segoe UI',Helvetica,Arial,sans-serif; --serif:'Fraunces','Iowan Old Style','Palatino Linotype',Palatino,'Book Antiqua',Georgia,serif; }
   * { box-sizing:border-box; margin:0; }
@@ -79,13 +80,13 @@
   /* On a wide screen the space either side of the card holds a short pitch and a list of the cards. */
   .rail { display:none; }
   body.wide {
-    .rail { display:grid; position:fixed; z-index:3; top:calc(var(--hdr) + (100dvh - var(--hdr) - var(--dock)) / 2); transform:translateY(-50%); width:min(340px, calc(50vw - var(--col) / 2 - 92px)); color:var(--fg); }
+    .rail { display:grid; position:fixed; z-index:3; top:calc(var(--hdr) + (100dvh - var(--hdr) - var(--dock)) * .4); transform:translateY(-50%); width:min(340px, calc(50vw - var(--col) / 2 - 92px)); color:var(--fg); }
     #pitch { right:calc(50% + var(--col) / 2 + 56px); gap:clamp(12px,2vh,20px); justify-items:start; }
     #pitch h2 { font:italic 700 clamp(22px,2.1vw,32px)/1.08 var(--serif); }
     #pitch p { font:500 clamp(14px,1.1vw,16px)/1.5 var(--sans); opacity:.8; }
     #pitch button { font:700 15px var(--sans); border:0; border-radius:999px; padding:11px 20px; background:var(--fg); color:var(--bg); cursor:pointer; }
     #toc { left:calc(50% + var(--col) / 2 + 56px); gap:clamp(0px,.6vh,6px); justify-items:start; }
-    #toc button { font:600 clamp(13px,1.15vw,16px) var(--sans); color:inherit; background:none; border:0; padding:5px 0; cursor:pointer; opacity:.5; display:flex; align-items:center; gap:10px; text-align:left; }
+    #toc button { font:600 clamp(12px,min(1.15vw,2.1vh),16px) var(--sans); color:inherit; background:none; border:0; padding:min(5px,.6vh) 0; cursor:pointer; opacity:.5; display:flex; align-items:center; gap:10px; text-align:left; }
     #toc button::before { content:''; width:8px; height:8px; border-radius:50%; background:currentColor; transform:scale(0); transition:transform .3s cubic-bezier(.3,1.4,.5,1); }
     #toc button[aria-current="true"] { opacity:1; }
     #toc button[aria-current="true"]::before { transform:scale(1); }
@@ -380,7 +381,7 @@ function intro(s) {
   // Three zones that never touch: shapes up top, the words in the middle, the ribbon and a shape below.
   const p = pen(C.ink), year = String(s.y), size = fit(year, 430, 800), base = 1200;
   p.raw(`<g class="pop" style="--d:500ms"><g class="drift" style="--t:13s;--dr:26deg;--dx:-12px;--dy:16px"><rect x="720" y="170" width="250" height="250" rx="62" fill="${C.butter}" transform="rotate(14 845 295)"/></g></g>` +
-    `<g class="pop" style="--d:900ms"><g class="drift" style="--t:9s;--dx:-22px;--dy:-18px;--dr:0deg"><circle cx="850" cy="1670" r="160" fill="${C.olive}"/></g></g>`, false);
+    `<g class="pop" style="--d:900ms"><g class="drift" style="--t:9s;--dx:-22px;--dy:-18px;--dr:0deg"><circle cx="850" cy="1700" r="150" fill="${C.olive}"/></g></g>`, false);
   const who = s.n ? `${s.n}’s year` : 'Your year', ts = fit(who, 124, 900);
   p.t(who, { y: 520, size: ts, italic: true, weight: 800 });
   p.t('with Claude', { size: ts, italic: true, weight: 800 });
@@ -389,7 +390,7 @@ function intro(s) {
   const r = Math.round(size * 0.085), dot = Math.min(1000 - r, 80 + ctx.measureText(year).width + size * 0.06 + r);
   if (s.from) p.t(`${prettyDate(s.from)} to ${prettyDate(s.to)}`, { y: base + 70, size: 48, font: SANS, weight: 700, d: 1400 });
   p.t('Tap to move, hold to pause', { y: s.from ? undefined : base + 70, size: 34, font: SANS, weight: 500, op: 0.7, lh: 1.5, d: 1600 });
-  p.raw(`<g class="a" style="--d:1200ms">${ribbon(1570, -3, C.ink, C.paper, `${title(s)} Claude Wrapped`)}</g>`, false);
+  p.raw(`<g class="a" style="--d:1200ms">${ribbon(1640, -3, C.ink, C.paper, `${title(s)} Claude Wrapped`)}</g>`, false);
   return { id: 'intro', bg: C.paper, fg: C.ink, orb: [dot, base - r, r, C.clay], body: p.done() };
 }
 
