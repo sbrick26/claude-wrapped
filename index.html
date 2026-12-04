@@ -72,7 +72,8 @@
   #dock div { display:flex; gap:8px; max-width:100%; }
   #dock button { font:600 14px var(--sans); color:var(--bg); background:var(--fg); border:0; border-radius:999px; padding:9px 14px; cursor:pointer; white-space:nowrap; }
   #dock button.ghost { background:none; color:var(--fg); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--fg) 42%, transparent); }
-  @media (max-width:420px) { #dock button { font-size:13px; padding:8px 11px; } #dock div { gap:6px; } }
+  #style b { font-weight:inherit; }
+  @media (max-width:420px) { #dock button { font-size:13px; padding:8px 10px; } #dock div { gap:5px; } #style span { display:none; } }
   button:focus-visible, input:focus-visible, a:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
   #note { font-size:13px; opacity:.78; padding:0 10px; text-align:center; min-height:17px; }
   body.get #dock, body.get #bars, body.get .nav { display:none; }
@@ -125,7 +126,11 @@
   .modal .row { display:flex; gap:8px; justify-content:flex-end; }
   .modal button { font:600 14px var(--sans); border:0; border-radius:999px; padding:9px 14px; cursor:pointer; background:#1F1E1D; color:#F0EEE6; }
   .modal button.ghost { background:none; color:#1F1E1D; }
-  #err { color:#a8321a; font-size:13px; min-height:18px; }
+  #err { color:#a8321a; font-size:13px; min-height:18px; overflow-wrap:anywhere; }
+  #cmpown { display:grid; gap:8px; justify-items:start; }
+  #cmpown #cmpcopy { background:none; color:#1F1E1D; box-shadow:inset 0 0 0 1.5px #1F1E1D; margin:0 0 6px 18px; }
+  .modal #cmpget { background:none; color:inherit; padding:0; border-radius:0; font:inherit; font-weight:600; text-decoration:underline; text-underline-offset:2px; }
+  .modal .quiet { font-size:12.5px; color:#6b675e; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -180,8 +185,8 @@
 <div id="dock">
   <div>
     <button id="save">Save card</button>
-    <button id="style" class="ghost">Style: Clay</button>
-    <button id="copy" class="ghost">Copy link</button>
+    <button id="style" class="ghost" aria-label="Style: Clay"><span>Style: </span><b>Clay</b></button>
+    <button id="copy" class="ghost">Copy share link</button>
     <button id="vs" class="ghost">Compare</button>
   </div>
   <p id="note" role="status"></p>
@@ -189,10 +194,16 @@
 
 <div id="cmp" class="modal" role="dialog" aria-modal="true" aria-labelledby="cmph">
   <form>
-    <h2 id="cmph">Compare with a friend</h2>
-    <p>Paste their Claude Wrapped share link. It is decoded here in your browser and never sent anywhere.</p>
-    <input id="cmpin" placeholder="https://…/claude-wrapped/#…" autocomplete="off" spellcheck="false" aria-label="Friend's share link">
+    <h2 id="cmph">Head to head</h2>
+    <div id="cmpown">
+      <p><b>1.</b> Send your share link to a friend.</p>
+      <button type="button" id="cmpcopy">Copy my share link</button>
+      <p><b>2.</b> Paste the share link they send back.</p>
+    </div>
+    <p id="cmpthem">Paste your own share link to go head to head with <span id="cmpname"></span>. <button type="button" id="cmpget">No link yet? Get yours.</button></p>
+    <input id="cmpin" placeholder="https://…/claude-wrapped/#…" autocomplete="off" spellcheck="false" aria-label="Share link">
     <div id="err" role="alert"></div>
+    <p class="quiet">Links are read here in your browser and never sent anywhere.</p>
     <div class="row"><button type="button" class="ghost" id="cmpx">Cancel</button><button type="submit">Compare</button></div>
   </form>
 </div>
@@ -263,19 +274,22 @@ function clean(s) {
 }
 
 async function decode(code) {
-  if (!/^[A-Za-z0-9_-]{8,8000}$/.test(code)) throw new Error('That does not look like a share link.');
-  const bin = atob(code.replace(/-/g, '+').replace(/_/g, '/'));
-  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
-  const chunks = []; let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.length;
-    if (size > 200000) { reader.cancel(); throw new Error('Share link is too large.'); }
-    chunks.push(value);
-  }
-  return clean(JSON.parse(await new Blob(chunks).text()));
+  const bad = 'That does not look like a share link.';
+  if (!/^[A-Za-z0-9_-]{8,8000}$/.test(code)) throw new Error(bad);
+  try {
+    const bin = atob(code.replace(/-/g, '+').replace(/_/g, '/'));
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+    const chunks = []; let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > 200000) { reader.cancel(); throw new Error('Share link is too large.'); }
+      chunks.push(value);
+    }
+    return clean(JSON.parse(await new Blob(chunks).text()));
+  } catch (e) { throw /too large/.test(e && e.message) ? e : new Error(bad); } // never show a raw decoder error
 }
 
 // ---------- bundled fonts ----------
@@ -775,7 +789,7 @@ async function savePng() {
 function setStyle(name) {
   styleName = Object.hasOwn(STYLES, name) ? name : 'Clay';
   Object.assign(C, STYLES[styleName]);
-  $('style').textContent = 'Style: ' + styleName;
+  $('style').lastChild.textContent = styleName; $('style').setAttribute('aria-label', 'Style: ' + styleName);
   try { localStorage.setItem('cw-style', styleName); } catch {}
   if (mine) { buildCards(mine, other); if (tab === 'get') { land(false); paint(getScene()); land(true); } else show(at); }
 }
@@ -799,7 +813,7 @@ async function start() {
   document.body.classList.toggle('local', !!W);
   $('top').hidden = !!W;
   $('tab-story').textContent = example ? 'Example' : `${mine.n ? mine.n + '’s' : 'Their'} story`;
-  $('copy').hidden = $('vs').hidden = example; // nothing to share or compare on the example
+  $('copy').hidden = example; // the example has no link of its own; visitors can still compare against it
   note(problem ? esc(problem) + ' Showing the example instead.' : example ? `${esc(title(mine))} Wrapped. Open “Get yours” to make your own.`
     : W ? 'Built on your machine. Your share link holds numbers only, never your prompts.' : `${esc(mine.n || 'Someone')} shared this with you. Open “Get yours” to make your own.`);
   buildCards(mine, other);
@@ -830,11 +844,22 @@ $('style').onclick = () => { const k = Object.keys(STYLES); setStyle(k[(k.indexO
 $('copy').onclick = async () => {
   if (!myCode) return note('Nothing to share yet.');
   const link = site + '#' + myCode + (otherCode ? '.' + otherCode : '');
-  try { await navigator.clipboard.writeText(link); note(otherCode ? 'Head-to-head link copied. Anyone who opens it sees you both.' : 'Share link copied.'); } catch { note('Copy failed. Your link: ' + esc(link)); }
+  try { await navigator.clipboard.writeText(link); note(otherCode ? 'Head-to-head link copied. Anyone who opens it sees you both.' : `Share link copied. Anyone who opens it sees ${W ? 'your' : 'this'} story.`); } catch { note('Copy failed. Your link: ' + esc(link)); }
 };
+$('cmpcopy').onclick = async () => {
+  const b = $('cmpcopy'), link = site + '#' + myCode;
+  try { await navigator.clipboard.writeText(link); b.textContent = 'Copied. Now send it.'; setTimeout(() => { b.textContent = 'Copy my share link'; }, 2200); }
+  catch { $('err').textContent = 'Copy failed. Your link: ' + link; }
+};
+$('cmpget').onclick = () => { $('cmp').classList.remove('open'); setTab('get'); };
 $('src').href = REPO;
 document.querySelectorAll('[data-copy]').forEach((b) => { b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; } catch { b.textContent = 'Select it'; } setTimeout(() => { b.textContent = 'Copy'; }, 1600); }; });
-$('vs').onclick = () => { $('err').textContent = ''; $('cmp').classList.add('open'); $('cmpin').focus(); };
+$('vs').onclick = () => {
+  // On your own machine you are sending a link out; on the site you are bringing yours in.
+  $('cmpown').hidden = !W; $('cmpthem').hidden = !!W;
+  $('cmpname').textContent = mine.n || 'them';
+  $('err').textContent = ''; $('cmp').classList.add('open'); $('cmpin').focus();
+};
 $('cmpx').onclick = () => $('cmp').classList.remove('open');
 $('cmp').querySelector('form').onsubmit = async (e) => {
   e.preventDefault();
@@ -843,7 +868,7 @@ $('cmp').querySelector('form').onsubmit = async (e) => {
     setOther(await decode(code), code);
     $('cmp').classList.remove('open');
     buildCards(mine, other); show(cards.length - 1);
-    note(myCode ? 'Save this card. “Copy link” now sends the head-to-head.' : 'Save this card to share it.');
+    note(myCode ? 'Save this card. “Copy share link” now sends the head-to-head.' : 'Save this card to share it.');
   } catch (err) { $('err').textContent = err.message || 'Could not read that link.'; }
 };
 addEventListener('hashchange', start);

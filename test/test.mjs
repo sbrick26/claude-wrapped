@@ -165,6 +165,61 @@ test('the script has no network or shell code', () => {
   assert.equal((src.match(/^import .*$/gm) || []).length, 7);
 });
 
+// ---------- safety: what a run touches, proven by watching it ----------
+const REPO = path.join(path.dirname(SCRIPT), '..');
+const real = (p) => { if (String(p).startsWith('file:')) p = fileURLToPath(p); try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+const within = (p, dir) => real(p) === real(dir) || real(p).startsWith(real(dir) + path.sep);
+
+test('watched run: no network, no secrets read, one file written, nothing started but your browser', () => {
+  // A pretend home folder full of things a malicious tool would want.
+  const home = path.join(TMP, 'home' + ++n), claude = path.join(home, '.claude'), work = path.join(home, 'work'), log = path.join(TMP, 'watch' + n + '.txt');
+  const decoys = { '.ssh/id_rsa': 'DECOY-SSH-KEY', '.aws/credentials': 'DECOY-AWS-KEY', '.env': 'DECOY-DOTENV', '.claude.json': 'DECOY-CLAUDE-JSON',
+    '.claude/.credentials.json': 'DECOY-CLAUDE-LOGIN', '.claude/settings.json': 'DECOY-SETTINGS', '.claude/projects/p/notes.txt': 'DECOY-NOT-A-LOG', 'work/.env': 'DECOY-PROJECT-ENV' };
+  for (const [f, text] of Object.entries(decoys)) { fs.mkdirSync(path.dirname(path.join(home, f)), { recursive: true }); fs.writeFileSync(path.join(home, f), text); }
+  fs.writeFileSync(path.join(claude, 'projects', 'p', 'a.jsonl'), [user('please fix it', at(2026, 7, 1)), asst('m1', at(2026, 7, 1, 12, 1), [{ type: 'text', text: 'ok' }])].map((l) => JSON.stringify(l)).join('\n'));
+  fs.writeFileSync(path.join(claude, 'history.jsonl'), JSON.stringify({ display: 'hello again', timestamp: +new Date(at(2026, 7, 2)), project: '/x' }));
+  const before = fs.readdirSync(work).sort();
+
+  const r = spawnSync(process.execPath, ['--require', path.join(REPO, 'test', 'watch.cjs'), SCRIPT, '--year', '2026', '--name', 'Sam'], { cwd: work, encoding: 'utf8',
+    env: { PATH: process.env.PATH, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: claude, CW_WATCH: log, ANTHROPIC_API_KEY: 'DECOY-ENV-KEY', GITHUB_TOKEN: 'DECOY-ENV-TOKEN' } });
+  assert.equal(r.status, 0, r.stderr);
+  const seen = fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => l.split('\t')), of = (kind) => seen.filter((l) => l[0] === kind).map((l) => l[1]);
+  const story = path.join(work, 'claude-wrapped-2026.html');
+
+  assert.deepEqual(of('net'), [], 'the script tried to use the network');
+  for (const f of of('read')) assert.ok(within(f, path.join(claude, 'projects')) || real(f) === real(path.join(claude, 'history.jsonl')) || within(f, REPO) || real(f) === real(story), 'read something it should not: ' + f); // (writing the story opens it)
+  assert.ok(!of('read').some((f) => /credentials|settings|id_rsa|\.env|notes\.txt|\.claude\.json/.test(f)), 'opened a decoy secret');
+  assert.deepEqual([...new Set(of('write').map(real))], [real(story)], 'wrote something other than the story');
+  assert.equal(of('run').length, 1, 'started more than one program'); assert.ok(of('run')[0].endsWith(story) || real(of('run')[0].split(' ').pop()) === real(story), 'opened something other than the story: ' + of('run')[0]);
+  assert.deepEqual(fs.readdirSync(work).filter((f) => !before.includes(f)), ['claude-wrapped-2026.html']);
+  const made = fs.readFileSync(story, 'utf8') + r.stdout + r.stderr;
+  assert.ok(!/DECOY/.test(made), 'a decoy secret ended up in the output');
+  if (process.platform !== 'win32') assert.equal(fs.statSync(story).mode & 0o077, 0, 'the story is readable by other users of this computer');
+});
+test('the stats file is private and is not written through a planted link', () => {
+  if (process.platform === 'win32') return;
+  const dir = setup({ sessions: { 'p/a.jsonl': [user('hi', at(2026, 7, 1))] } }), target = path.join(dir, 'victim.txt'), link = path.join(dir, 'stats.json');
+  fs.writeFileSync(target, 'do not overwrite me'); fs.symlinkSync(target, link);
+  assert.equal(run(dir, ['stats', '--year', '2026', '--out', link]).code, 0);
+  assert.equal(fs.readFileSync(target, 'utf8'), 'do not overwrite me'); assert.ok(!fs.lstatSync(link).isSymbolicLink());
+  assert.equal(fs.statSync(link).mode & 0o077, 0);
+});
+test('the page cannot phone home: locked-down policy, no network code, no outside resources', () => {
+  const html = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8').replace(/base64,[A-Za-z0-9+/=]{200,}/g, 'base64,FONT');
+  assert.ok(html.includes(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; font-src data:; base-uri 'none'; form-action 'none'">`), 'the Content-Security-Policy changed');
+  assert.ok(!/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource|importScripts|\bimport\(|\beval\(|new Function|document\.write|document\.cookie|window\.open|postMessage|<iframe|<img|<script[^>]+src|<form[^>]+action/.test(html), 'network or risky code in the page');
+  const urls = [...new Set(html.match(/https?:\/\/[^\s"'<>`)]+/g))].filter((u) => !u.includes('…')).sort();
+  assert.deepEqual(urls, ['http://www.w3.org/2000/svg', 'https://github.com/sbrick26', 'https://github.com/sbrick26/claude-wrapped', 'https://imsway.dev',
+    'https://sbrick26.github.io/claude-wrapped/', 'https://www.linkedin.com/in/swayam-barik/', 'https://x.com/sway__ai'], 'an address was added to the page');
+  assert.equal((html.match(/target="_blank"/g) || []).length, (html.match(/target="_blank" rel="noopener noreferrer"/g) || []).length);
+});
+test('nothing is installed: no dependencies and no install scripts', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8'));
+  for (const k of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'bundledDependencies', 'scripts']) assert.equal(pkg[k], undefined, 'package.json gained ' + k);
+  assert.deepEqual(Object.keys(pkg.bin), ['claude-wrapped']);
+  assert.ok(!fs.existsSync(path.join(REPO, 'node_modules')) && !fs.existsSync(path.join(REPO, 'package-lock.json')));
+});
+
 // ---------- the page itself: cards and head to head ----------
 // The card code from index.html runs here with a stand-in for the browser's text measuring,
 // so every card and every head-to-head pairing can be checked without opening a browser.

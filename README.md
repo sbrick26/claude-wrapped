@@ -71,16 +71,19 @@ With the plugin, Claude writes a one-line roast for each card from your numbers.
 ## Compare with a friend
 
 Press "Compare" and paste their share link to get a head-to-head card: seven rows, each a
-tug-of-war bar, and a verdict. After that, "Copy link" copies a combined link of the form
+tug-of-war bar, and a verdict. After that, "Copy share link" copies a combined link of the form
 `…/#yours.theirs`, which opens straight to the comparison for anyone.
 
 ## Privacy and security
 
 Everything stays on your machine. The only things that ever leave are the images or the link you
-choose to post.
+choose to post. [SECURITY.md](SECURITY.md) has the full account, the limits, and commands to check
+all of this yourself.
 
-- **One readable script.** `scripts/wrapped.mjs` is about 280 lines, uses only Node built-ins and has no dependencies. Read it before you run it.
-- **No network code.** The script never opens a connection. Its only side effects are writing your story file and opening it in your browser.
+- **Proven by a watched run.** The tests run the real script with the network blocked and every file access recorded, in a pretend home folder full of decoy secrets. They fail if it connects anywhere, opens anything but your Claude Code logs, or writes anything but the story.
+
+- **One readable script.** `scripts/wrapped.mjs` is about 300 lines, uses only Node built-ins and has no dependencies. Read it before you run it.
+- **No network code.** The script never opens a connection. Its only side effects are writing your story file (readable only by you) and opening it in your browser.
 - **It reads two things:** `~/.claude/projects/**/*.jsonl` and `~/.claude/history.jsonl`. It never touches credentials, API keys, tokens, your keychain, environment secrets or any other file.
 - **The page cannot phone home.** `index.html` ships a Content-Security-Policy of `default-src 'none'`: no fetch, no remote scripts, fonts, images or analytics.
 - **Share links hold numbers only.** Counts, hours, a calendar of activity, your spirit animal and the roasts. Never prompt text, file paths or project names. The data sits after the `#`, which browsers do not send to servers.
@@ -119,7 +122,8 @@ SIL Open Font License; the source files and licence texts are in `fonts/`.
 
 `node test/test.mjs` runs the real script against made-up Claude Code folders: no history at all,
 history without session logs, older log formats, corrupt files, resumed sessions, other years, and
-checks that prompt text never reaches the share link. It then runs the card code from `index.html`
+checks that prompt text never reaches the share link. The safety tests watch a full run with the
+network blocked (`test/watch.cjs`) and check the page's policy. It then runs the card code from `index.html`
 itself: every card for every kind of user in all three styles, every head-to-head pairing in both
 orders, real share links decoded and compared, and bad or oversized friend links refused.
 

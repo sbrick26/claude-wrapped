@@ -238,6 +238,13 @@ async function scan(year) {
 
 // ---------- share code + build ----------
 
+// The stats file and the story quote a few of your own prompts, so only you can read them.
+function writePrivate(file, data) {
+  try { if (fs.lstatSync(file).isSymbolicLink()) fs.unlinkSync(file); } catch {} // never write through a planted link
+  fs.writeFileSync(file, data, { mode: 0o600 });
+  try { fs.chmodSync(file, 0o600); } catch {}
+}
+
 function shareCode(stats, name, roasts) {
   const { priv, meta, ...pub } = stats;
   if (name) pub.n = String(name).slice(0, 24);
@@ -250,7 +257,7 @@ function build(stats, { roasts, name, out, open }) {
   const local = { ...stats, n: name || undefined, r: roasts || undefined };
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
     .replace('window.__WRAPPED__ = null', () => 'window.__WRAPPED__ = ' + JSON.stringify({ stats: local, code, site: SITE }).replace(/</g, '\\u003c'));
-  fs.writeFileSync(out, html);
+  writePrivate(out, html);
   console.log(`Story:      ${out}`);
   console.log(`Share link: ${SITE}#${code}`);
   if (open) {
@@ -265,14 +272,16 @@ const year = Number(opt('year', today.getMonth() === 0 ? today.getFullYear() - 1
 if (!Number.isInteger(year) || year < 2020 || year > 2100) { console.error('Use --year with a four-digit year, for example --year 2026.'); process.exit(1); }
 const statsPath = opt('stats', path.join(os.tmpdir(), `claude-wrapped-${year}.json`));
 
+let scanned = null;
 if (cmd === 'stats' || cmd === 'all') {
-  const stats = await scan(year);
+  const stats = scanned = await scan(year);
   if (!stats.prompts && !stats.tok.out) {
     console.error(`No Claude Code activity found for ${year} in ${CLAUDE_DIR}.\nIf you used Claude Code in another year, try --year ${year - 1}.`);
     process.exit(1);
   }
+  // The one-step run keeps the numbers in memory; it writes a stats file only if you ask with --stats.
   const statsOut = cmd === 'stats' ? opt('out', statsPath) : statsPath; // in the one-step run, --out names the story
-  fs.writeFileSync(statsOut, JSON.stringify(stats));
+  if (cmd === 'stats' || opt('stats')) writePrivate(statsOut, JSON.stringify(stats));
   if (cmd === 'stats') {
     const { heat, priv, ...summary } = stats; // prompt text stays out of the summary
     console.log(JSON.stringify(summary, null, 1));
@@ -280,7 +289,7 @@ if (cmd === 'stats' || cmd === 'all') {
   }
 }
 if (cmd === 'build' || cmd === 'all') {
-  const stats = JSON.parse(fs.readFileSync(statsPath, 'utf8'));
+  const stats = scanned || JSON.parse(fs.readFileSync(statsPath, 'utf8'));
   const roastFile = opt('roasts');
   build(stats, {
     roasts: roastFile ? JSON.parse(fs.readFileSync(roastFile, 'utf8')) : null,
