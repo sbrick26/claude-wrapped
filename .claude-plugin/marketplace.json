@@ -1,0 +1,11 @@
+{
+  "name": "claude-wrapped",
+  "owner": { "name": "sbrick26" },
+  "plugins": [
+    {
+      "name": "claude-wrapped",
+      "source": "./",
+      "description": "Your year with Claude Code as a shareable, Spotify-Wrapped-style story."
+    }
+  ]
+}
