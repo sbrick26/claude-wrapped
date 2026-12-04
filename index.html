@@ -6,18 +6,21 @@
 <!-- This page cannot make network requests: no fetch, no trackers, no remote images, scripts or fonts. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; font-src data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#F0EEE6">
 <title>Claude Wrapped</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23D97757'/%3E%3Ccircle cx='34' cy='29' r='18' fill='%23F0EEE6'/%3E%3Cpath d='M21 38l-7 16 17-8z' fill='%23F0EEE6'/%3E%3C/svg%3E">
 <style>
   :root { --fg:#1F1E1D; --bg:#F0EEE6; --accent:#D97757; --hdr:58px; --dock:96px; --col:calc((100dvh - var(--hdr) - var(--dock) - 6px) * .5625); --sans:'DM Sans','Avenir Next','Segoe UI',Helvetica,Arial,sans-serif; --serif:'Fraunces','Iowan Old Style','Palatino Linotype',Palatino,'Book Antiqua',Georgia,serif; }
   * { box-sizing:border-box; margin:0; }
-  html,body { height:100%; }
+  /* Nothing in the story is position:fixed. Safari on iPhone colors the areas around the page from
+     the body background, but only while no fixed element sits at the top or bottom edge. */
+  html,body { height:100%; overscroll-behavior:none; }
   body { background:var(--bg); color:var(--fg); font-family:var(--sans); overflow:hidden; }
   body.local { --hdr:0px; }
 
   /* The story fills the whole window. Cards are drawn on a 1080 x 1920 column in the middle;
      the background color and the travelling dot run past its edges. */
-  #stage { position:fixed; inset:0; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:manipulation; }
+  #stage { position:absolute; inset:0; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:manipulation; }
   #under, #back, #card { position:absolute; inset:0; }
   .fit { position:absolute; left:0; top:calc(var(--hdr) + 6px); width:100%; height:calc(100% - var(--hdr) - var(--dock) - 6px); display:block; overflow:visible; pointer-events:none; }
   #orb { transition:transform .95s cubic-bezier(.7,0,.2,1), fill .5s linear; }
@@ -63,12 +66,12 @@
   @media (prefers-reduced-motion:reduce) { #back, #card, #under svg, #card svg *, #getpage { animation:none !important; } #orb { transition:none; } }
 
   /* Chrome borrows its colors from the card on screen. */
-  #top { position:fixed; inset:0 0 auto; height:var(--hdr); z-index:4; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 clamp(12px,3vw,28px); color:var(--fg); }
+  #top { position:absolute; inset:0 0 auto; height:var(--hdr); z-index:4; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 clamp(12px,3vw,28px); color:var(--fg); }
   #top .brand { font:italic 700 clamp(17px,2.4vw,21px) var(--serif); white-space:nowrap; }
   #top nav { display:flex; gap:2px; padding:4px; border-radius:999px; background:color-mix(in srgb, var(--fg) 14%, var(--bg)); }
   #top nav button { font:600 14px var(--sans); border:0; background:none; color:inherit; padding:7px 14px; border-radius:999px; cursor:pointer; white-space:nowrap; max-width:42vw; overflow:hidden; text-overflow:ellipsis; }
   #top nav button[aria-selected="true"] { background:var(--fg); color:var(--bg); }
-  #dock { position:fixed; inset:auto 0 0; height:var(--dock); z-index:4; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; padding:0 8px env(safe-area-inset-bottom); color:var(--fg); }
+  #dock { position:absolute; inset:auto 0 0; height:var(--dock); z-index:4; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; padding:0 8px env(safe-area-inset-bottom); color:var(--fg); }
   #dock div { display:flex; gap:8px; max-width:100%; }
   #dock button { font:600 14px var(--sans); color:var(--bg); background:var(--fg); border:0; border-radius:999px; padding:9px 14px; cursor:pointer; white-space:nowrap; }
   #dock button.ghost { background:none; color:var(--fg); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--fg) 42%, transparent); }
@@ -81,7 +84,7 @@
   /* On a wide screen the space either side of the card holds a short pitch and a list of the cards. */
   .rail { display:none; }
   body.wide {
-    .rail { display:grid; position:fixed; z-index:3; top:calc(var(--hdr) + (100dvh - var(--hdr) - var(--dock)) * .4); transform:translateY(-50%); width:min(340px, calc(50vw - var(--col) / 2 - 92px)); color:var(--fg); }
+    .rail { display:grid; position:absolute; z-index:3; top:calc(var(--hdr) + (100dvh - var(--hdr) - var(--dock)) * .4); transform:translateY(-50%); width:min(340px, calc(50vw - var(--col) / 2 - 92px)); color:var(--fg); }
     #pitch { right:calc(50% + var(--col) / 2 + 56px); gap:clamp(12px,2vh,20px); justify-items:start; }
     #pitch h2 { font:italic 700 clamp(22px,2.1vw,32px)/1.08 var(--serif); }
     #pitch p { font:500 clamp(14px,1.1vw,16px)/1.5 var(--sans); opacity:.8; }
@@ -95,7 +98,7 @@
   }
   body.get .rail, body.local #pitch { display:none; }
 
-  #getpage { position:fixed; inset:var(--hdr) 0 0; z-index:3; display:none; overflow:auto; padding:clamp(18px,5vw,56px); color:var(--fg); }
+  #getpage { position:absolute; inset:var(--hdr) 0 0; z-index:3; display:none; overflow:auto; padding:clamp(18px,5vw,56px); color:var(--fg); }
   body.get #getpage { display:grid; align-content:center; justify-items:center; animation:fade .6s .35s ease both; }
   #stop { display:inline-block; width:.2em; height:.2em; margin-left:.05em; border-radius:50%; background:var(--accent); opacity:0; }
   body.landed #stop { opacity:1; }
@@ -749,6 +752,7 @@ function paint(scene) {
   $('orb').style.transform = `translate(${x}px,${y}px) scale(${r / 100})`;
   $('orb').style.fill = fill;
   for (const [k, v] of [['--fg', scene.fg], ['--bg', scene.bg], ['--accent', C.clay]]) document.body.style.setProperty(k, v);
+  document.querySelector('meta[name="theme-color"]').content = scene.bg; // browsers that color their bars from this tag
   countUp($('card'));
 }
 function show(i) {
