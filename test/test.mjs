@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -162,6 +163,106 @@ test('the script has no network or shell code', () => {
   const src = fs.readFileSync(SCRIPT, 'utf8');
   assert.ok(!/\bfetch\(|node:https?|node:net|node:dgram|node:tls|\beval\(|new Function|\bexec\(|\bspawn\(/.test(src));
   assert.equal((src.match(/^import .*$/gm) || []).length, 7);
+});
+
+// ---------- the page itself: cards and head to head ----------
+// The card code from index.html runs here with a stand-in for the browser's text measuring,
+// so every card and every head-to-head pairing can be checked without opening a browser.
+const PAGE = fs.readFileSync(path.join(path.dirname(SCRIPT), '..', 'index.html'), 'utf8');
+const cardCode = PAGE.slice(PAGE.indexOf("'use strict';"), PAGE.indexOf('// ---------- story player ----------'));
+const fakeCanvas = { font: '', measureText(t) { return { width: String(t).length * (parseFloat(this.font.match(/([\d.]+)px/)?.[1]) || 16) * 0.5 }; } };
+const page = vm.runInNewContext(cardCode + '\n;({ clean, decode, versus, frame, STYLES, C, cards: [intro, tokens, manners, right, trust, clockCard, streak, phrases, delegate, animal, (s) => summary(s, "https://example.test/")] })', {
+  document: { head: { appendChild() {} }, createElement: () => ({ getContext: () => fakeCanvas }), fonts: { load: async () => {} } },
+  atob, Blob, DecompressionStream, Uint8Array, console,
+});
+const hasRawInflate = (() => { try { new DecompressionStream('deflate-raw'); return true; } catch { return false; } })();
+async function testAsync(name, fn) {
+  try { await fn(); console.log('  ok  ' + name); } catch (e) { failed++; console.log('FAIL  ' + name + '\n      ' + String(e.message).split('\n').join('\n      ')); }
+}
+// A card is sound when it is one closed SVG with no broken numbers and nothing unescaped inside it.
+function sound(card, label) {
+  const svg = page.frame(card);
+  assert.ok(svg.startsWith('<svg') && svg.endsWith('</svg>'), label + ': not one svg');
+  assert.ok(!/NaN|undefined|Infinity|\[object/.test(svg.replace(/@font-face[^}]*}/g, '')), label + ': broken value in ' + (svg.match(/.{40}(NaN|undefined|Infinity|\[object).{40}/) || [''])[0]);
+  for (const tag of ['text', 'g', 'filter', 'pattern', 'defs']) assert.equal((svg.match(new RegExp('<' + tag + '[ >]', 'g')) || []).length, (svg.match(new RegExp('</' + tag + '>', 'g')) || []).length, label + ': unbalanced <' + tag + '>');
+  assert.ok(!/<script|<img|<b[ >]|<i>|<svg\/|<\/text><script/i.test(svg), label + ': markup leaked in'); // hostile text must arrive escaped, as text
+  assert.equal(card.orb.length, 4); assert.ok(card.orb.slice(0, 3).every(Number.isFinite), label + ': dot position');
+  return svg;
+}
+const heat = (f) => Array.from({ length: 365 }, (_, i) => f(i).toString(36)).join('');
+const PROFILES = {
+  empty: {},
+  oneDay: { y: 2026, n: 'Uno', prompts: 1, words: 2, sessions: 1, activeDays: 1, streak: 1, heat: heat((i) => (i === 40 ? 1 : 0)), hours: Object.assign(Array(24).fill(0), { 9: 1 }), tok: { in: 5, out: 40, cr: 0, cw: 0 }, score: 50, animal: 'octopus' },
+  historyOnly: { y: 2026, n: 'Ghost', prompts: 240, words: 3100, sessions: 20, activeDays: 30, streak: 6, gap: 80, hours: Array(24).fill(10), score: 71, animal: 'retriever', man: { please: 60, thanks: 20 } },
+  typical: { y: 2026, n: 'Sam', prompts: 4210, words: 96000, sessions: 610, activeDays: 201, streak: 23, gap: 9, heat: heat((i) => i % 20), hours: Array.from({ length: 24 }, (_, h) => h * 13 % 97), latest: [3, 47, 2], busiest: ['2026-03-14', 188],
+    tok: { in: 4e5, out: 2.1e7, cr: 6.8e9, cw: 9e7 }, man: { please: 412, thanks: 96, sorry: 12, swear: 41, caps: 9, nope: 133 }, score: 66, right: 318, interrupts: 207, rejected: 64, lines: 84210, marathon: 412, models: [['opus', 9]], tools: [['Bash', 9]], animal: 'raccoon' },
+  huge: { y: 2026, n: 'Moby', prompts: 9e8, words: 9e11, sessions: 4e6, activeDays: 366, streak: 366, gap: 0, heat: heat(() => 35), hours: Array(24).fill(9e7), latest: [4, 59, 6], busiest: ['2026-12-31', 9e6],
+    tok: { in: 1e15, out: 1e15, cr: 1e15, cw: 1e15 }, man: { please: 9e8, thanks: 9e8, sorry: 9e8, swear: 9e8, caps: 9e8, nope: 9e8 }, score: 100, right: 9e8, interrupts: 9e8, rejected: 9e8, lines: 9e12, marathon: 5e5, models: [['opus', 1]], tools: [['x'.repeat(60), 1]], animal: 'whale' },
+  hostile: { y: 2026, n: '<script>alert(1)</script>', prompts: 50, words: 400, sessions: 5, activeDays: 4, streak: 2, hours: Array(24).fill(2), tok: { in: 1, out: 900, cr: 5, cw: 5 }, score: 3, right: 2, animal: '__proto__',
+    r: { tokens: '"><img src=x onerror=alert(1)>', animal: '</text><script>x</script>' }, tools: [['<b onload=x>', 3]], models: [['<svg/onload=1>', 2]], busiest: ['<i>', 3], heat: '<<<', latest: ['a', {}, -4] },
+  longName: { y: 2026, n: 'Wolfeschlegelsteinhausenbergerdorff the Third of Somewhere', prompts: 800, words: 20000, sessions: 60, activeDays: 90, streak: 12, hours: Array(24).fill(30), tok: { in: 1e4, out: 3e6, cr: 2e8, cw: 1e6 }, score: 22, right: 40, interrupts: 3, rejected: 1, animal: 'badger' },
+};
+
+test('every card renders for every kind of user, in every style', () => {
+  let count = 0;
+  for (const style of Object.keys(page.STYLES)) {
+    Object.assign(page.C, page.STYLES[style]);
+    for (const [name, raw] of Object.entries(PROFILES)) {
+      const s = page.clean(JSON.parse(JSON.stringify(raw)));
+      for (const make of page.cards) { const card = make(s); if (card) { sound(card, `${style}/${name}/${card.id}`); count++; } }
+    }
+  }
+  Object.assign(page.C, page.STYLES.Clay);
+  assert.ok(count >= 3 * 7 * 8, 'only ' + count + ' cards rendered');
+});
+test('head to head: every pairing renders, in both orders, in every style', () => {
+  const names = Object.keys(PROFILES); let count = 0;
+  for (const style of Object.keys(page.STYLES)) {
+    Object.assign(page.C, page.STYLES[style]);
+    for (const x of names) for (const y of names) {
+      const a = page.clean(JSON.parse(JSON.stringify(PROFILES[x]))), b = page.clean(JSON.parse(JSON.stringify(PROFILES[y])));
+      const svg = sound(page.versus(a, b), `${style}/${x} vs ${y}`); count++;
+      if (x === y) assert.match(svg, /A dead heat/, x + ' against itself should tie');
+    }
+  }
+  Object.assign(page.C, page.STYLES.Clay);
+  assert.equal(count, 3 * names.length ** 2);
+});
+test('head to head: the verdict follows the rows', () => {
+  const a = page.clean({ n: 'Ana', prompts: 100, score: 80, streak: 9, right: 5, interrupts: 4, tok: { out: 9e6 }, hours: Object.assign(Array(24).fill(0), { 1: 50, 14: 50 }) });
+  const b = page.clean({ n: 'Bo', prompts: 10, score: 20, streak: 2, right: 1, interrupts: 1, tok: { out: 1e6 }, hours: Object.assign(Array(24).fill(0), { 14: 10 }) });
+  assert.match(page.frame(page.versus(a, b)), /Ana takes it, 7 rows to 0/);
+  assert.match(page.frame(page.versus(b, a)), /Ana takes it, 7 rows to 0/);
+  const c = page.clean({ ...JSON.parse(JSON.stringify(a)), n: 'Cy', prompts: 5, score: 10, streak: 1 }); // Ana leads 3 rows, Cy leads after midnight, 3 tie
+  assert.match(page.frame(page.versus(c, a)), /Ana takes it, 3 rows to 1/);
+  assert.match(page.frame(page.versus(page.clean({}), page.clean({}))), /A dead heat/);
+  assert.match(page.frame(page.versus(page.clean({ prompts: 2 }), page.clean({}))), /You take it/);
+  assert.match(page.frame(page.versus(page.clean({}), page.clean({ prompts: 2 }))), /They take it/);
+});
+await testAsync('head to head: two real share links decode in the page and meet on one card', async () => {
+  if (!hasRawInflate) { console.log('      (skipped the in-page decoder: this Node cannot inflate raw deflate; browsers can)'); }
+  const mk = (who, word, n) => {
+    const dir = setup({ sessions: { 'p/a.jsonl': Array.from({ length: n }, (_, i) => [user(`${word} fix it SECRET-${who}-${i}`, at(2026, 4, 1 + (i % 20), 1 + (i % 20)), { uuid: who + i }), asst(who + i, at(2026, 4, 1 + (i % 20), 1 + (i % 20), 1), [{ type: 'text', text: 'ok' }])]).flat() } });
+    return build(dir, stats(dir).file, ['--name', who]);
+  };
+  const A = mk('Ana', 'please', 30), B = mk('Bo', 'no, wrong', 12);
+  const link = `https://example.test/#${A.code}.${B.code}`;
+  assert.ok(!/SECRET/.test(link) && !A.shared.priv && !B.shared.priv, 'private text in a head-to-head link');
+  const [ca, cb] = link.split('#')[1].split('.');
+  const a = hasRawInflate ? await page.decode(ca) : page.clean(A.shared), b = hasRawInflate ? await page.decode(cb) : page.clean(B.shared);
+  assert.equal(a.n, 'Ana'); assert.equal(b.n, 'Bo'); assert.equal(a.prompts, 30); assert.equal(b.prompts, 12);
+  assert.ok(a.score > b.score, 'the polite one should outscore the blunt one');
+  const svg = sound(page.versus(a, b), 'Ana vs Bo');
+  assert.match(svg, />Ana</); assert.match(svg, />Bo</); assert.match(svg, /Ana takes it/);
+});
+await testAsync('head to head: a bad or oversized friend link is refused', async () => {
+  for (const bad of ['', 'short', 'not a link!', '../../etc/passwd', 'a'.repeat(9000)]) await assert.rejects(page.decode(bad), /share link/, 'accepted ' + bad.slice(0, 20));
+  if (!hasRawInflate) return;
+  await assert.rejects(page.decode(zlib.deflateRawSync(Buffer.from('not json at all')).toString('base64url')));
+  await assert.rejects(page.decode('QUJDREVGR0hJSktMTU5PUA')); // valid characters, not compressed data
+  await assert.rejects(page.decode(zlib.deflateRawSync(Buffer.from(JSON.stringify({ n: 'x'.repeat(300000) }))).toString('base64url')), /too large/);
+  const odd = await page.decode(zlib.deflateRawSync(Buffer.from('[1,2,3]')).toString('base64url')); // wrong shape becomes an empty profile, not a crash
+  assert.equal(odd.prompts, 0); sound(page.versus(odd, odd), 'odd');
 });
 
 fs.rmSync(TMP, { recursive: true, force: true });

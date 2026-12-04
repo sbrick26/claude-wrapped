@@ -87,11 +87,13 @@ const page = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace('</b
   await fontsReady; held = true;
   const users = ${JSON.stringify(gallery).replace(/</g, '\\u003c')};
   // Film grain is stripped below: 78 copies of that filter stall the browser.
-  document.body.style.cssText = 'display:block;overflow:auto;padding:24px;background:#151413';
+  document.body.className = ''; document.body.style.cssText = 'display:block;overflow:auto;padding:24px;background:#151413;color:#F0EEE6';
   document.body.innerHTML = '<h1 style="font:italic 800 40px var(--serif);margin-bottom:6px">Example gallery</h1><p style="color:#a8a49b;margin-bottom:24px">Each row is a made-up user whose logs were generated, scanned and built by the real script.</p>' +
     users.map(({ about, stats }) => { const s = clean(stats);
       return '<h2 style="font:700 20px var(--sans);margin:22px 0 2px">' + esc(s.n) + '</h2><p style="color:#a8a49b;font-size:14px;margin-bottom:8px">' + esc(about) + '</p><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px">' +
-        [tokens, manners, clockCard, streak, animal, (x) => summary(x, site)].map((f) => f(s)).filter(Boolean).map((c) => frame(c).replace(/<rect[^>]*url\(#grain\)[^>]*>/, '')).join('') + '</div>'; }).join('');
+        [tokens, manners, clockCard, streak, animal, (x) => summary(x, site)].map((f) => f(s)).filter(Boolean).map((c) => frame(c).replace(/<rect[^>]*url\(#grain\)[^>]*>/, '')).join('') + '</div>'; }).join('') +
+    '<h1 style="font:italic 800 40px var(--serif);margin:40px 0 6px">Head to head</h1><p style="color:#a8a49b;margin-bottom:16px">Each user against the next one in the list.</p><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px">' +
+    users.map(({ stats }, i) => frame(versus(clean(stats), clean(users[(i + 1) % users.length].stats))).replace(/<rect[^>]*url\(#grain\)[^>]*>/, '')).join('') + '</div>';
   document.querySelectorAll('svg').forEach((el) => { el.style.cssText = 'width:100%;height:auto;border-radius:10px;display:block'; });
 })();
 </script></body>`);

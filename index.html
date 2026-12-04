@@ -8,88 +8,184 @@
 <meta name="referrer" content="no-referrer">
 <title>Claude Wrapped</title>
 <style>
-  :root { --paper:#F0EEE6; --ink:#1F1E1D; --clay:#D97757; --sans:'DM Sans','Avenir Next','Segoe UI',Helvetica,Arial,sans-serif; --serif:'Fraunces','Iowan Old Style','Palatino Linotype',Palatino,'Book Antiqua',Georgia,serif; }
+  :root { --fg:#1F1E1D; --bg:#F0EEE6; --accent:#D97757; --hdr:58px; --dock:96px; --col:calc((100dvh - var(--hdr) - var(--dock) - 6px) * .5625); --sans:'DM Sans','Avenir Next','Segoe UI',Helvetica,Arial,sans-serif; --serif:'Fraunces','Iowan Old Style','Palatino Linotype',Palatino,'Book Antiqua',Georgia,serif; }
   * { box-sizing:border-box; margin:0; }
   html,body { height:100%; }
-  body { background:#151413; color:var(--paper); font-family:var(--sans); display:flex; flex-direction:column; align-items:center; overflow:hidden; }
-  #stage { position:relative; height:min(calc(100dvh - 132px), 177.78vw); aspect-ratio:9/16; margin-top:10px; border-radius:22px; overflow:hidden; background:var(--ink); user-select:none; -webkit-user-select:none; touch-action:manipulation; }
-  #card, #under { position:absolute; inset:0; }
-  #stage svg { display:block; width:100%; height:100%; }
-  #bars { position:absolute; inset:10px 10px auto; display:flex; gap:4px; z-index:2; pointer-events:none; }
-  #bars i { flex:1; height:3px; border-radius:2px; background:color-mix(in srgb, currentColor 28%, transparent); overflow:hidden; }
+  body { background:var(--bg); color:var(--fg); font-family:var(--sans); overflow:hidden; }
+  body.local { --hdr:0px; }
+
+  /* The story fills the whole window. Cards are drawn on a 1080 x 1920 column in the middle;
+     the background color and the travelling dot run past its edges. */
+  #stage { position:fixed; inset:0; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:manipulation; }
+  #under, #back, #card { position:absolute; inset:0; }
+  .fit { position:absolute; left:0; top:calc(var(--hdr) + 6px); width:100%; height:calc(100% - var(--hdr) - var(--dock) - 6px); display:block; overflow:visible; pointer-events:none; }
+  #orb { transition:transform .95s cubic-bezier(.7,0,.2,1), fill .5s linear; }
+  #grain { position:absolute; inset:0; z-index:2; pointer-events:none; opacity:.14; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  #bars { position:absolute; top:calc(var(--hdr) + 2px); left:50%; transform:translateX(-50%); width:calc(min(100vw, var(--col)) - 28px); display:flex; gap:4px; z-index:4; color:var(--fg); }
+  /* Each bar is a button: press one to jump to that card. */
+  #bars button { flex:1; padding:12px 0; border:0; background:none; color:inherit; cursor:pointer; }
+  #bars i { display:block; height:3px; border-radius:2px; background:color-mix(in srgb, currentColor 28%, transparent); overflow:hidden; transition:height .15s, margin .15s; }
+  #bars button:hover i { height:7px; margin:-2px 0; border-radius:4px; }
   #bars b { display:block; height:100%; width:0; background:currentColor; }
-  #stage button.nav { position:absolute; top:0; bottom:0; width:34%; background:none; border:0; z-index:1; cursor:pointer; }
-  #stage button.nav:focus-visible { outline:3px solid var(--clay); outline-offset:-6px; }
+  #stage button.nav { position:absolute; top:var(--hdr); bottom:var(--dock); width:34%; background:none; border:0; z-index:3; cursor:pointer; }
+  #stage button.nav:focus-visible { outline:3px solid var(--accent); outline-offset:-6px; }
   #prev { left:0; } #next { right:0; width:66%; }
 
   /* Motion. Exported PNGs carry none of this, so they always show the finished state. */
+  @keyframes wipe { from { clip-path:circle(0 at var(--wx) var(--wy)); } to { clip-path:circle(150vmax at var(--wx) var(--wy)); } }
+  @keyframes out { to { opacity:0; transform:scale(.97); } }
   @keyframes rise { from { opacity:0; transform:translateY(44px); } }
+  @keyframes fade { from { opacity:0; } }
   @keyframes pop { 0% { opacity:0; transform:scale(0); } 70% { transform:scale(1.1); } }
   @keyframes growx { from { transform:scaleX(0); } }
   @keyframes growy { from { transform:scaleY(0); } }
   @keyframes draw { from { stroke-dashoffset:1; opacity:0; } 8% { opacity:1; } }
   @keyframes sweep { from { transform:rotate(var(--from)); } }
   @keyframes drift { to { transform:translate(var(--dx,18px), var(--dy,-26px)) rotate(var(--dr,5deg)); } }
-  @keyframes spin { to { transform:rotate(360deg); } }
   @keyframes slide { to { transform:translateX(var(--w)); } }
+  @keyframes spin { to { transform:rotate(360deg); } }
   @keyframes twinkle { 50% { opacity:.12; } }
-  @keyframes wipe { from { clip-path:circle(0% at var(--ox,100%) 50%); } to { clip-path:circle(160% at var(--ox,100%) 50%); } }
-  #card svg { animation:wipe .65s cubic-bezier(.65,0,.2,1) both; }
+  #back, #card { animation:wipe .85s cubic-bezier(.7,0,.2,1) both; }
+  #under svg { transform-origin:50% 50%; animation:out .28s ease-in both; }
   #card .a { animation:rise .8s cubic-bezier(.2,.9,.2,1) both; animation-delay:var(--d,0ms); }
+  #card .fade { animation:fade .6s ease both; animation-delay:var(--d,0ms); }
   #card .pop { transform-box:fill-box; transform-origin:center; animation:pop .6s cubic-bezier(.3,1.4,.5,1) both; animation-delay:var(--d,0ms); }
   #card .growx { transform-box:fill-box; transform-origin:left center; animation:growx .6s cubic-bezier(.2,.9,.2,1) both; animation-delay:var(--d,0ms); }
   #card .growy { transform-box:fill-box; transform-origin:center bottom; animation:growy .5s cubic-bezier(.3,1.3,.5,1) both; animation-delay:var(--d,0ms); }
   #card .draw { stroke-dasharray:1; animation:draw .7s ease-out both; animation-delay:var(--d,0ms); }
   #card .sweep { transform-box:view-box; transform-origin:var(--o); animation:sweep 1.5s cubic-bezier(.3,1.5,.5,1) both; animation-delay:var(--d,0ms); }
   #card .drift { transform-box:fill-box; transform-origin:center; animation:drift var(--t,9s) ease-in-out infinite alternate; }
-  #card .spin { transform-box:fill-box; transform-origin:center; animation:spin var(--t,50s) linear infinite; }
   #card .slide { animation:slide var(--t,22s) linear infinite; }
+  #card .spin { transform-box:fill-box; transform-origin:center; animation:spin var(--t,50s) linear infinite; }
   #card .twinkle { animation:twinkle var(--t,3s) ease-in-out infinite; animation-delay:var(--d,0ms); }
   #stage.paused #card * { animation-play-state:paused; }
-  @media (prefers-reduced-motion:reduce) { #card svg, #card svg * { animation:none !important; } }
+  @media (prefers-reduced-motion:reduce) { #back, #card, #under svg, #card svg *, #getpage { animation:none !important; } #orb { transition:none; } }
 
-  #dock { width:min(100%, 620px); padding:10px 12px 4px; display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
-  #dock button, .modal button { font:600 14px var(--sans); color:var(--ink); background:var(--paper); border:0; border-radius:999px; padding:9px 14px; cursor:pointer; }
-  #dock button.ghost { background:none; color:var(--paper); box-shadow:inset 0 0 0 1.5px #5b5853; }
-  button:focus-visible, input:focus-visible { outline:3px solid var(--clay); outline-offset:2px; }
-  #note { font-size:13px; color:#a8a49b; padding:4px 14px 8px; text-align:center; min-height:26px; }
-  #note a { color:var(--clay); }
+  /* Chrome borrows its colors from the card on screen. */
+  #top { position:fixed; inset:0 0 auto; height:var(--hdr); z-index:4; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 clamp(12px,3vw,28px); color:var(--fg); }
+  #top .brand { font:italic 700 clamp(17px,2.4vw,21px) var(--serif); white-space:nowrap; }
+  #top nav { display:flex; gap:2px; padding:4px; border-radius:999px; background:color-mix(in srgb, var(--fg) 14%, var(--bg)); }
+  #top nav button { font:600 14px var(--sans); border:0; background:none; color:inherit; padding:7px 14px; border-radius:999px; cursor:pointer; white-space:nowrap; max-width:42vw; overflow:hidden; text-overflow:ellipsis; }
+  #top nav button[aria-selected="true"] { background:var(--fg); color:var(--bg); }
+  #dock { position:fixed; inset:auto 0 0; height:var(--dock); z-index:4; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; padding:0 8px env(safe-area-inset-bottom); color:var(--fg); }
+  #dock div { display:flex; gap:8px; max-width:100%; }
+  #dock button { font:600 14px var(--sans); color:var(--bg); background:var(--fg); border:0; border-radius:999px; padding:9px 14px; cursor:pointer; white-space:nowrap; }
+  #dock button.ghost { background:none; color:var(--fg); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--fg) 42%, transparent); }
+  @media (max-width:420px) { #dock button { font-size:13px; padding:8px 11px; } #dock div { gap:6px; } }
+  button:focus-visible, input:focus-visible, a:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  #note { font-size:13px; opacity:.78; padding:0 10px; text-align:center; min-height:17px; }
+  body.get #dock, body.get #bars, body.get .nav { display:none; }
+
+  /* On a wide screen the space either side of the card holds a short pitch and a list of the cards. */
+  .rail { display:none; }
+  body.wide {
+    .rail { display:grid; position:fixed; z-index:3; top:calc(var(--hdr) + (100dvh - var(--hdr) - var(--dock)) / 2); transform:translateY(-50%); width:min(340px, calc(50vw - var(--col) / 2 - 92px)); color:var(--fg); }
+    #pitch { right:calc(50% + var(--col) / 2 + 56px); gap:clamp(12px,2vh,20px); justify-items:start; }
+    #pitch h2 { font:italic 700 clamp(22px,2.1vw,32px)/1.08 var(--serif); }
+    #pitch p { font:500 clamp(14px,1.1vw,16px)/1.5 var(--sans); opacity:.8; }
+    #pitch button { font:700 15px var(--sans); border:0; border-radius:999px; padding:11px 20px; background:var(--fg); color:var(--bg); cursor:pointer; }
+    #toc { left:calc(50% + var(--col) / 2 + 56px); gap:clamp(0px,.6vh,6px); justify-items:start; }
+    #toc button { font:600 clamp(13px,1.15vw,16px) var(--sans); color:inherit; background:none; border:0; padding:5px 0; cursor:pointer; opacity:.5; display:flex; align-items:center; gap:10px; text-align:left; }
+    #toc button::before { content:''; width:8px; height:8px; border-radius:50%; background:currentColor; transform:scale(0); transition:transform .3s cubic-bezier(.3,1.4,.5,1); }
+    #toc button[aria-current="true"] { opacity:1; }
+    #toc button[aria-current="true"]::before { transform:scale(1); }
+    #toc button:hover { opacity:1; }
+  }
+  body.get .rail, body.local #pitch { display:none; }
+
+  #getpage { position:fixed; inset:var(--hdr) 0 0; z-index:3; display:none; overflow:auto; padding:clamp(18px,5vw,56px); color:var(--fg); }
+  body.get #getpage { display:grid; align-content:center; justify-items:center; animation:fade .6s .35s ease both; }
+  #stop { display:inline-block; width:.2em; height:.2em; margin-left:.05em; border-radius:50%; background:var(--accent); opacity:0; }
+  body.landed #stop { opacity:1; }
+  body.landed #orb { opacity:0; }
+  #getpage .col { width:min(100%, 780px); display:grid; gap:clamp(16px,3vh,30px); }
+  #getpage h1 { font:italic 800 clamp(50px,9vw,112px)/.92 var(--serif); letter-spacing:-.02em; }
+  #getpage .nb { white-space:nowrap; }
+  #getpage .lede { font:500 clamp(17px,2.1vw,22px)/1.45 var(--sans); max-width:34em; }
+  #getpage ul { list-style:none; padding:0; display:grid; gap:18px; }
+  #getpage li { display:grid; gap:8px; min-width:0; }
+  #getpage li b { font:700 15px var(--sans); }
+  .cmd { display:flex; gap:8px; align-items:stretch; min-width:0; }
+  .cmd code { flex:1; min-width:0; font:14px/1.5 ui-monospace,Menlo,Consolas,monospace; background:var(--fg); color:var(--bg); border-radius:14px; padding:14px 16px; overflow-wrap:anywhere; user-select:all; -webkit-user-select:all; }
+  .cmd button { flex:none; font:700 14px var(--sans); border:0; border-radius:14px; padding:0 18px; min-width:84px; background:var(--accent); color:var(--fg); cursor:pointer; }
+  @media (max-width:520px) { .cmd { flex-direction:column; } .cmd button { padding:11px 18px; } }
+  #getpage .fine { font-size:14px; line-height:1.55; max-width:46em; }
+  #getpage a { color:inherit; }
+  #getpage .by { display:flex; flex-wrap:wrap; gap:6px 20px; font:600 14px var(--sans); padding-top:16px; border-top:1.5px solid color-mix(in srgb, var(--fg) 22%, transparent); }
+  #getpage .by span { opacity:.7; font-weight:500; }
+
   .modal { display:none; position:fixed; inset:0; z-index:5; background:rgba(15,14,13,.82); align-items:center; justify-content:center; padding:20px; }
   .modal.open { display:flex; }
-  .modal form { background:var(--paper); color:var(--ink); border-radius:18px; padding:22px; width:min(100%,460px); display:grid; gap:12px; }
+  .modal form { background:#F0EEE6; color:#1F1E1D; border-radius:18px; padding:22px; width:min(100%,460px); display:grid; gap:12px; }
+  .modal form > * { min-width:0; }
   .modal h2 { font:italic 700 28px var(--serif); }
   .modal p { font-size:14px; line-height:1.45; }
   .modal input { font:15px var(--sans); padding:11px 12px; border-radius:10px; border:1.5px solid #b9b5aa; background:#fff; width:100%; }
   .modal .row { display:flex; gap:8px; justify-content:flex-end; }
-  .modal button { background:var(--ink); color:var(--paper); }
-  .modal button.ghost { background:none; color:var(--ink); }
+  .modal button { font:600 14px var(--sans); border:0; border-radius:999px; padding:9px 14px; cursor:pointer; background:#1F1E1D; color:#F0EEE6; }
+  .modal button.ghost { background:none; color:#1F1E1D; }
   #err { color:#a8321a; font-size:13px; min-height:18px; }
-  .modal form > *, .modal li, .modal .cmd { min-width:0; }
-  .modal a { color:#a8421f; }
-  .modal ol { padding-left:20px; display:grid; gap:14px; font-size:14px; line-height:1.45; }
-  .modal .cmd { display:flex; gap:8px; align-items:center; margin-top:6px; }
-  .modal code { flex:1; min-width:0; font:13px ui-monospace,Menlo,Consolas,monospace; background:#fff; border:1.5px solid #b9b5aa; border-radius:10px; padding:9px 10px; overflow-x:auto; white-space:nowrap; }
-  .modal .cmd button { padding:8px 12px; font-size:13px; flex:none; }
-  #dock button#get { background:var(--clay); }
   [hidden] { display:none !important; }
 </style>
 </head>
 <body>
-<div id="stage">
+<header id="top" hidden>
+  <span class="brand">Claude Wrapped</span>
+  <nav role="tablist" aria-label="Pages">
+    <button role="tab" id="tab-story" aria-selected="true">Example</button>
+    <button role="tab" id="tab-get" aria-selected="false">Get yours</button>
+  </nav>
+</header>
+
+<main id="stage">
+  <div id="under" aria-hidden="true"></div>
+  <div id="back" aria-hidden="true"></div>
+  <svg id="orbs" class="fit" viewBox="0 0 1080 1920" aria-hidden="true"><circle id="orb" r="100"/></svg>
+  <div id="card" aria-live="polite"></div>
+  <div id="grain" aria-hidden="true"></div>
   <div id="bars"></div>
   <button class="nav" id="prev" aria-label="Previous card"></button>
   <button class="nav" id="next" aria-label="Next card"></button>
-  <div id="under" aria-hidden="true"></div>
-  <div id="card" aria-live="polite"></div>
-</div>
+</main>
+
+<aside id="pitch" class="rail">
+  <h2>Your year with Claude Code, wrapped.</h2>
+  <p>Ten cards made from your own history: tokens, manners, late nights and your spirit animal. It runs on your computer and nothing is uploaded.</p>
+  <button id="cta">Get yours</button>
+</aside>
+<nav id="toc" class="rail" aria-label="Cards"></nav>
+
+<section id="getpage" aria-labelledby="geth">
+  <div class="col">
+    <h1 id="geth">Make your <span class="nb">own<span id="stop" aria-hidden="true"></span></span></h1>
+    <p class="lede">Claude Wrapped turns your year of Claude Code history into a story you can post. It runs on your computer and nothing is uploaded.</p>
+    <ul>
+      <li><b>Paste this into Claude Code</b>
+        <div class="cmd"><code>Go to https://github.com/sbrick26/claude-wrapped and follow the instructions to make my Claude Wrapped.</code><button type="button" data-copy="Go to https://github.com/sbrick26/claude-wrapped and follow the instructions to make my Claude Wrapped.">Copy</button></div></li>
+      <li><b>Or run it in a terminal</b>
+        <div class="cmd"><code>npx github:sbrick26/claude-wrapped</code><button type="button" data-copy="npx github:sbrick26/claude-wrapped">Copy</button></div></li>
+    </ul>
+    <p class="fine">You get one HTML file with your story, and a share link that holds numbers only, never your prompts. Needs Node 18 or newer. <a id="src" rel="noopener noreferrer">Read the source on GitHub</a> before you run it. This is an unofficial fan project and is not made by Anthropic.</p>
+    <footer class="by">
+      <span>Made by Swayam Barik</span>
+      <a href="https://imsway.dev" target="_blank" rel="noopener noreferrer">imsway.dev</a>
+      <a href="https://x.com/sway__ai" target="_blank" rel="noopener noreferrer">X</a>
+      <a href="https://www.linkedin.com/in/swayam-barik/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+      <a href="https://github.com/sbrick26" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </footer>
+  </div>
+</section>
+
 <div id="dock">
-  <button id="get" hidden>Get yours</button>
-  <button id="save">Save card</button>
-  <button id="style" class="ghost">Style: Clay</button>
-  <button id="copy" class="ghost">Copy link</button>
-  <button id="vs" class="ghost">Compare</button>
+  <div>
+    <button id="save">Save card</button>
+    <button id="style" class="ghost">Style: Clay</button>
+    <button id="copy" class="ghost">Copy link</button>
+    <button id="vs" class="ghost">Compare</button>
+  </div>
+  <p id="note" role="status"></p>
 </div>
-<p id="note"></p>
+
 <div id="cmp" class="modal" role="dialog" aria-modal="true" aria-labelledby="cmph">
   <form>
     <h2 id="cmph">Compare with a friend</h2>
@@ -97,20 +193,6 @@
     <input id="cmpin" placeholder="https://…/claude-wrapped/#…" autocomplete="off" spellcheck="false" aria-label="Friend's share link">
     <div id="err" role="alert"></div>
     <div class="row"><button type="button" class="ghost" id="cmpx">Cancel</button><button type="submit">Compare</button></div>
-  </form>
-</div>
-
-<div id="getdlg" class="modal" role="dialog" aria-modal="true" aria-labelledby="geth">
-  <form>
-    <h2 id="geth">Get your own</h2>
-    <ol>
-      <li>Paste this into Claude Code. Claude reads the steps, runs them and hands you your story and share link.
-        <div class="cmd"><code>Go to https://github.com/sbrick26/claude-wrapped and follow the instructions to make my Claude Wrapped.</code><button type="button" data-copy="Go to https://github.com/sbrick26/claude-wrapped and follow the instructions to make my Claude Wrapped.">Copy</button></div></li>
-      <li>Or run it yourself in a terminal.
-        <div class="cmd"><code>npx github:sbrick26/claude-wrapped</code><button type="button" data-copy="npx github:sbrick26/claude-wrapped">Copy</button></div></li>
-    </ol>
-    <p>Nothing to install and nothing is uploaded. It reads your Claude Code history on your own machine, and you can <a id="src" rel="noopener noreferrer">read the source</a> first. Needs Node 18 or newer.</p>
-    <div class="row"><button type="button" id="getx">Close</button></div>
   </form>
 </div>
 
@@ -237,17 +319,17 @@ function pen(fg) {
   const out = []; let i = 0;
   const api = {
     y: 0,
-    t(s, { x = 90, y, size = 60, font = SERIF, weight = 700, italic = false, fill = fg, w = 900, lh = 1.1, anchor = 'start', op = 1, n, dec = 0, suf = '' } = {}) {
+    t(s, { x = 90, y, size = 60, font = SERIF, weight = 700, italic = false, fill = fg, w = 900, lh = 1.1, anchor = 'start', op = 1, n, dec = 0, suf = '', d } = {}) {
       if (y != null) api.y = y;
       if (font === SERIF && size < 60) weight = Math.min(weight, 560); // heavy italics clog at small sizes
       const count = n == null ? '' : ` data-n="${n}" data-dec="${dec}" data-suf="${esc(suf)}"`;
       for (const l of wrap(String(s), size, w, font, weight, italic)) {
         api.y += size * lh;
-        out.push(`<text class="a" style="--d:${i * 110}ms" x="${x}" y="${Math.round(api.y)}" font-family="${font}" font-size="${size}" font-weight="${weight}"${italic ? ' font-style="italic"' : ''} fill="${fill}" text-anchor="${anchor}" opacity="${op}"${count}>${esc(l)}</text>`);
+        out.push(`<text class="a" style="--d:${d ?? 200 + i * 110}ms" x="${x}" y="${Math.round(api.y)}" font-family="${font}" font-size="${size}" font-weight="${weight}"${italic ? ' font-style="italic"' : ''} fill="${fill}" text-anchor="${anchor}" opacity="${op}"${count}>${esc(l)}</text>`);
       }
       i++; return api;
     },
-    raw(s, animate = true) { out.push(animate ? `<g class="a" style="--d:${i++ * 110}ms">${s}</g>` : s); return api; },
+    raw(s, animate = true) { out.push(animate ? `<g class="a" style="--d:${200 + i++ * 110}ms">${s}</g>` : s); return api; },
     gap(n) { api.y += n; return api; },
     get delay() { return i * 110; },
     done: () => out.join(''),
@@ -265,12 +347,12 @@ function letters(s, x, y, size, fill, d0 = 0, step = 70) {
   }
   return out;
 }
-// A band of repeating text that scrolls forever.
-function ribbon(y, deg, bg, fg, word, { size = 58, h = 108, t = 24, dir = -1 } = {}) {
+// A band of repeating text that scrolls forever. It is long enough to run past both edges of any screen.
+function ribbon(y, deg, bg, fg, word, { size = 58, h = 108, t = 26 } = {}) {
   setFont(size, SERIF, 700, true);
-  const unit = word + '  •  ', w = ctx.measureText(unit).width, n = Math.ceil(2800 / w) + 2;
-  return `<g transform="rotate(${deg} 540 ${y})"><rect x="-500" y="${y - h / 2}" width="2080" height="${h}" fill="${bg}"/>` +
-    `<g class="slide" style="--w:${(dir * w).toFixed(1)}px;--t:${t}s"><text x="${dir < 0 ? -500 : -500 - w}" y="${y + size * 0.34}" font-family="${SERIF}" font-style="italic" font-weight="700" font-size="${size}" fill="${fg}">${esc(unit.repeat(n))}</text></g></g>`;
+  const unit = word + '  \u2022  ', w = ctx.measureText(unit).width, n = Math.ceil(13200 / w) + 2;
+  return `<g transform="rotate(${deg} 540 ${y})"><rect x="-6000" y="${y - h / 2}" width="13080" height="${h}" fill="${bg}"/>` +
+    `<g class="slide" style="--w:${(-w).toFixed(1)}px;--t:${t}s"><text x="-6000" y="${(y + size * 0.34).toFixed(0)}" font-family="${SERIF}" font-style="italic" font-weight="700" font-size="${size}" fill="${fg}">${esc(unit.repeat(n))}</text></g></g>`;
 }
 // Any emoji, flattened to a single-color silhouette so it matches the flat artwork.
 const sil = (emoji, cx, cy, size, tone = 'ink', d = 400) =>
@@ -290,22 +372,25 @@ const title = (s) => `${s.n ? s.n + '’s' : 'My'} ${s.y}`;
 function rng(seed) { let a = seed >>> 0 || 1; return () => ((a = Math.imul(a ^ (a >>> 15), a | 1), a ^= a + Math.imul(a ^ (a >>> 7), a | 61), (a ^ (a >>> 14)) >>> 0) / 4294967296); }
 
 // ---------- cards ----------
-// Each card returns { id, bg, fg, body }. One idea per card, one drawing per idea.
+// Each card returns { id, bg, fg, orb, body }. One idea per card, one drawing per idea.
+// orb is [x, y, radius, color]: the one dot that travels through the whole story and becomes part of every card.
 const roast = (s, id, fallback) => s.r[id] || fallback;
 
 function intro(s) {
-  const p = pen(C.ink), year = String(s.y), size = fit(year, 430, 900);
-  p.raw(`<g class="drift" style="--t:11s"><circle cx="860" cy="1480" r="520" fill="${C.clay}"/><circle cx="860" cy="1480" r="520" fill="url(#dots)" opacity=".22"/></g>` +
-    `<g class="drift" style="--t:8s;--dx:-24px;--dy:18px"><circle cx="120" cy="1800" r="270" fill="${C.olive}"/></g>` +
-    `<g class="drift" style="--t:13s;--dr:24deg;--dx:-10px"><rect x="660" y="230" width="290" height="290" rx="70" fill="${C.butter}" transform="rotate(14 805 375)"/></g>`, false);
-  const who = s.n ? `${s.n}’s year` : 'Your year', ts = fit(who, 124, 640);
+  // Three zones that never touch: shapes up top, the words in the middle, the ribbon and a shape below.
+  const p = pen(C.ink), year = String(s.y), size = fit(year, 430, 800), base = 1200;
+  p.raw(`<g class="pop" style="--d:500ms"><g class="drift" style="--t:13s;--dr:26deg;--dx:-12px;--dy:16px"><rect x="720" y="170" width="250" height="250" rx="62" fill="${C.butter}" transform="rotate(14 845 295)"/></g></g>` +
+    `<g class="pop" style="--d:900ms"><g class="drift" style="--t:9s;--dx:-22px;--dy:-18px;--dr:0deg"><circle cx="850" cy="1670" r="160" fill="${C.olive}"/></g></g>`, false);
+  const who = s.n ? `${s.n}’s year` : 'Your year', ts = fit(who, 124, 900);
   p.t(who, { y: 520, size: ts, italic: true, weight: 800 });
   p.t('with Claude', { size: ts, italic: true, weight: 800 });
-  p.raw(letters(year, 80, 1180, size, C.ink, 500, 120), false);
-  p.raw(ribbon(1330, -7, C.ink, C.paper, `${title(s)} Claude Wrapped`), false);
-  if (s.from) p.t(`${prettyDate(s.from)} to ${prettyDate(s.to)}`, { y: 1690, size: 44, font: SANS, weight: 700, fill: C.paper, x: 990, anchor: 'end' });
-  p.t('Tap to move, hold to pause', { size: 34, font: SANS, weight: 500, fill: C.paper, x: 990, anchor: 'end' });
-  return { id: 'intro', bg: C.paper, fg: C.ink, body: p.done() };
+  p.raw(letters(year, 80, base, size, C.ink, 600, 120), false);
+  setFont(size, SERIF, 800, true);
+  const r = Math.round(size * 0.085), dot = Math.min(1000 - r, 80 + ctx.measureText(year).width + size * 0.06 + r);
+  if (s.from) p.t(`${prettyDate(s.from)} to ${prettyDate(s.to)}`, { y: base + 70, size: 48, font: SANS, weight: 700, d: 1400 });
+  p.t('Tap to move, hold to pause', { y: s.from ? undefined : base + 70, size: 34, font: SANS, weight: 500, op: 0.7, lh: 1.5, d: 1600 });
+  p.raw(`<g class="a" style="--d:1200ms">${ribbon(1570, -3, C.ink, C.paper, `${title(s)} Claude Wrapped`)}</g>`, false);
+  return { id: 'intro', bg: C.paper, fg: C.ink, orb: [dot, base - r, r, C.clay], body: p.done() };
 }
 
 function tokens(s) {
@@ -313,7 +398,7 @@ function tokens(s) {
   const p = pen(C.ink), [v, dec, unit] = big(s.total);
   const words = s.total * 0.75, years = words / 250 / 525600, wiki = words / 4.9e9;
   const span = years >= 1 ? `${years >= 10 ? commas(years) : years.toFixed(1)} years` : plural(Math.max(1, Math.round(years * 365)), 'day');
-  p.raw(`<g class="drift" style="--t:12s"><circle cx="930" cy="170" r="330" fill="url(#dots)" opacity=".3"/></g>`, false);
+  p.raw(`<circle class="fade" style="--d:700ms" cx="1010" cy="70" r="150" fill="url(#dots)" opacity=".16"/>`, false);
   p.t('You and Claude went through', { y: 150, size: 54, font: SANS, weight: 600 });
   const numText = v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
   p.t(numText, { size: fit(numText, 350, 900), italic: true, weight: 800, lh: 1.04, n: v, dec });
@@ -323,15 +408,15 @@ function tokens(s) {
   // One bar per 80-year lifetime.
   const lives = years / 80, bars = Math.max(1, Math.min(2, Math.ceil(lives))), top = p.y + 70; let g = '';
   for (let k = 0; k < bars; k++) {
-    const fill = Math.max(0.02, Math.min(1, lives - k)), y = top + k * 96;
-    g += `<rect x="90" y="${y}" width="900" height="66" rx="33" fill="${C.ink}" opacity=".2"/><rect class="growx" style="--d:${900 + k * 500}ms" x="90" y="${y}" width="${(900 * fill).toFixed(0)}" height="66" rx="33" fill="${C.ink}"/>`;
+    const fill = Math.max(0.02, Math.min(1, lives - k)), y = top + k * 116;
+    g += `<rect x="90" y="${y}" width="900" height="84" rx="42" fill="${C.ink}" opacity=".2"/><rect class="growx" style="--d:${1100 + k * 500}ms" x="90" y="${y}" width="${Math.max(84, 900 * fill).toFixed(0)}" height="84" rx="42" fill="${C.ink}"/>`;
   }
-  const ly = top + bars * 96 + 22;
+  const ly = top + bars * 116 + 26;
   [0, 20, 40, 60, 80].forEach((a) => { g += `<text x="${90 + a * 11.25}" y="${ly}" text-anchor="${a === 0 ? 'start' : a === 80 ? 'end' : 'middle'}" font-family="${SANS}" font-size="30" font-weight="600" fill="${C.ink}">${a === 80 ? 'age 80' : a}</text>`; });
   p.raw(g, false);
   p.t(lives > 2 ? `Each bar is one whole lifetime. You would need ${Math.ceil(lives)}.` : 'Each bar is one whole lifetime, birth to 80.', { y: ly + 20, size: 38, font: SANS, weight: 500 });
-  p.t(roast(s, 'tokens', `That is ${wiki >= 100 ? 'about ' + commas(wiki) + ' times' : wiki >= 1 ? 'about ' + wiki.toFixed(1) + ' times' : wiki >= 0.01 ? 'about ' + Math.round(wiki * 100) + '% of' : 'less than 1% of'} all of English Wikipedia. Claude read it so you did not have to.`), { size: 44, italic: true, lh: 1.15 });
-  return { id: 'tokens', bg: C.clay, fg: C.ink, body: p.done() };
+  p.t(roast(s, 'tokens', `That is ${wiki >= 100 ? 'about ' + commas(wiki) + ' times' : wiki >= 1 ? 'about ' + wiki.toFixed(1) + ' times' : wiki >= 0.01 ? 'about ' + Math.round(wiki * 100) + '% of' : 'less than 1% of'} all of English Wikipedia. Claude read it so you did not have to.`), { y: Math.max(p.y + 60, 1560), size: 48, italic: true, weight: 800, lh: 1.15, d: 2600 });
+  return { id: 'tokens', bg: C.clay, fg: C.ink, orb: [1010, 70, 150, C.blush], body: p.done() };
 }
 
 function manners(s) {
@@ -345,7 +430,7 @@ function manners(s) {
     g += `<path class="draw" pathLength="1" style="--d:${300 + i * 140}ms" d="M${x1} ${y1} A${R} ${R} 0 0 1 ${x2} ${y2}" stroke="${col}" stroke-width="64" fill="none" stroke-linecap="round"/>`;
   });
   const [nx, ny] = pt(s.score, R - 80);
-  g += `<g class="sweep" style="--o:${cx}px ${cy}px;--from:${(-s.score * 1.8).toFixed(1)}deg;--d:1000ms"><line x1="${cx}" y1="${cy}" x2="${nx}" y2="${ny}" stroke="${C.paper}" stroke-width="18" stroke-linecap="round"/></g><circle cx="${cx}" cy="${cy}" r="36" fill="${C.paper}"/>` +
+  g += `<g class="sweep" style="--o:${cx}px ${cy}px;--from:${(-s.score * 1.8).toFixed(1)}deg;--d:1000ms"><line x1="${cx}" y1="${cy}" x2="${nx}" y2="${ny}" stroke="${C.paper}" stroke-width="18" stroke-linecap="round"/></g>` +
     `<text x="${cx - R}" y="${cy + 92}" text-anchor="middle" font-family="${SANS}" font-size="36" font-weight="700" fill="${C.paper}">Menace</text><text x="${cx + R}" y="${cy + 92}" text-anchor="middle" font-family="${SANS}" font-size="36" font-weight="700" fill="${C.paper}">Saint</text>`;
   p.raw(g, false);
   p.raw(`<g class="pop" style="--d:2200ms"><text x="90" y="${150 + 60 + fit(label, 170, 900)}" font-family="${SERIF}" font-style="italic" font-weight="800" font-size="${fit(label, 170, 900)}" fill="${C.butter}">${esc(label)}</text></g>`, false);
@@ -363,27 +448,29 @@ function manners(s) {
     });
     p.raw(`<g class="a" style="--d:2500ms"><g transform="rotate(-2.5 540 ${top + h / 2})">${r}</g></g>`, false);
   }
-  p.t(roast(s, 'manners', s.score >= 60 ? 'When the robots take over, you are on the nice list.' : s.score >= 40 ? 'No hello, no goodbye. Just tickets.' : 'Claude has started flinching when you open a session.'), { y: 1630, size: 44, font: SANS, weight: 600, fill: C.butter });
-  return { id: 'manners', bg: C.ink, fg: C.paper, body: p.done() };
+  p.t(roast(s, 'manners', s.score >= 60 ? 'When the robots take over, you are on the nice list.' : s.score >= 40 ? 'No hello, no goodbye. Just tickets.' : 'Claude has started flinching when you open a session.'), { y: 1630, size: 44, font: SANS, weight: 600, fill: C.butter, d: 3000 });
+  return { id: 'manners', bg: C.ink, fg: C.paper, orb: [cx, cy, 36, C.paper], body: p.done() };
 }
 
 function right(s) {
-  const p = pen(C.ink);
+  const p = pen(C.ink), bx = 540, by = 640, R = 370;
   p.t('Claude kept telling you', { y: 150, size: 54, font: SANS, weight: 600 });
-  p.raw(`<g class="pop" style="--d:250ms"><path d="M140 290h800a70 70 0 0 1 70 70v190a70 70 0 0 1-70 70H330l-150 110 30-110h-70a70 70 0 0 1-70-70V360a70 70 0 0 1 70-70z" fill="${C.paper}"/>` +
-    `<text x="130" y="418" font-family="${SERIF}" font-style="italic" font-weight="800" font-size="96" fill="${C.ink}">“You’re absolutely</text><text x="130" y="530" font-family="${SERIF}" font-style="italic" font-weight="800" font-size="96" fill="${C.ink}">right!”</text></g>`, false);
-  const n = commas(s.right);
-  p.gap(590).t(n, { size: fit(n, 400, 600), weight: 800, italic: true, lh: 1, fill: C.plum, n: s.right });
-  p.raw(`<text x="990" y="${Math.round(p.y)}" text-anchor="end" font-family="${SERIF}" font-style="italic" font-weight="800" font-size="110" fill="${C.plum}">${s.right === 1 ? 'time' : 'times'}</text>`);
+  // The dot is the speech bubble; all it needs is a tail.
+  let g = `<path class="pop" style="--d:650ms" d="M${bx - 300} ${by + 190}l-70 250 250 -110z" fill="${C.paper}"/>`;
+  ['“You’re', 'absolutely', 'right!”'].forEach((t, i) => { g += `<text class="a" style="--d:${800 + i * 140}ms" x="${bx}" y="${by - 76 + i * 122}" text-anchor="middle" font-family="${SERIF}" font-style="italic" font-weight="800" font-size="122" fill="${C.ink}">${t}</text>`; });
+  p.raw(g, false);
+  const n = commas(s.right), size = fit(n, 300, 520);
+  p.t(n, { y: 1310 - size * 1, x: 90, size, weight: 800, italic: true, lh: 1, fill: C.plum, n: s.right, d: 1300 });
+  p.raw(`<text x="990" y="1310" text-anchor="end" font-family="${SERIF}" font-style="italic" font-weight="800" font-size="110" fill="${C.plum}">${s.right === 1 ? 'time' : 'times'}</text>`);
   // Tally marks, the way you would scratch them on a wall.
-  const shown = Math.min(s.right, 90), top = p.y + 80; let g = '';
+  const shown = Math.min(s.right, 60), top = 1380; let t = '';
   for (let i = 0; i < shown; i++) {
-    const grp = Math.floor(i / 5), k = i % 5, gx = 90 + (grp % 6) * 155, gy = top + Math.floor(grp / 6) * 150, d = 1100 + i * (shown > 40 ? 18 : 60);
-    g += k < 4 ? `<line class="draw" pathLength="1" style="--d:${d}ms" x1="${gx + k * 24}" y1="${gy}" x2="${gx + k * 24 + 4}" y2="${gy + 110}"/>` : `<line class="draw" pathLength="1" style="--d:${d}ms" x1="${gx - 14}" y1="${gy + 96}" x2="${gx + 92}" y2="${gy + 12}"/>`;
+    const grp = Math.floor(i / 5), k = i % 5, gx = 90 + (grp % 6) * 155, gy = top + Math.floor(grp / 6) * 124, d = 1700 + i * (shown > 30 ? 22 : 60);
+    t += k < 4 ? `<line class="draw" pathLength="1" style="--d:${d}ms" x1="${gx + k * 24}" y1="${gy}" x2="${gx + k * 24 + 4}" y2="${gy + 92}"/>` : `<line class="draw" pathLength="1" style="--d:${d}ms" x1="${gx - 14}" y1="${gy + 80}" x2="${gx + 92}" y2="${gy + 10}"/>`;
   }
-  p.raw(`<g stroke="${C.ink}" stroke-width="12" stroke-linecap="round">${g}</g>`, false);
-  p.t(roast(s, 'right', s.right > 50 ? 'Which means you corrected it that many times. Exhausting for everyone.' : 'A modest tally. Either Claude behaved, or you let things slide.'), { y: 1640, size: 44, font: SANS, weight: 600 });
-  return { id: 'right', bg: C.sky, fg: C.ink, body: p.done() };
+  p.raw(`<g stroke="${C.ink}" stroke-width="11" stroke-linecap="round">${t}</g>`, false);
+  p.t(roast(s, 'right', s.right > 50 ? 'Which means you corrected it that many times. Exhausting for everyone.' : 'A modest tally. Either Claude behaved, or you let things slide.'), { y: 1640, size: 44, font: SANS, weight: 600, d: 3000 });
+  return { id: 'right', bg: C.sky, fg: C.ink, orb: [bx, by, R, C.paper], body: p.done() };
 }
 
 function trust(s) {
@@ -400,19 +487,19 @@ function trust(s) {
   p.raw(g, false);
   p.t(`${plural(s.interrupts, 'time')} you cut Claude off mid-sentence.`, { y: y + 30, size: 48, font: SANS, weight: 600 });
   p.t(`${plural(s.rejected, 'time')} you said no to something it wanted to do.`, { size: 48, font: SANS, weight: 600 });
-  p.t(roast(s, 'trust', n > 100 ? 'Backseat driver of the year.' : n > 10 ? 'Trust, but verify. Mostly verify.' : 'You let Claude cook. Brave.'), { y: 1650, size: 50, italic: true, weight: 800, fill: C.clay });
-  return { id: 'trust', bg: C.paper, fg: C.ink, body: p.done() };
+  p.t(roast(s, 'trust', n > 100 ? 'Backseat driver of the year.' : n > 10 ? 'Trust, but verify. Mostly verify.' : 'You let Claude cook. Brave.'), { y: 1650, size: 50, italic: true, weight: 800, fill: C.clay, d: 2600 });
+  return { id: 'trust', bg: C.paper, fg: C.ink, orb: [1030, 80, 140, C.clay], body: p.done() };
 }
 
 function clockCard(s) {
   const p = pen(C.paper), cx = 540, cy = 900, r0 = 170, max = Math.max(1, ...s.hours), peak = peakHour(s), r = rng(peak + 3);
   let sky = '';
   for (let k = 0; k < 60; k++) sky += `<circle class="twinkle" style="--t:${(2 + r() * 4).toFixed(1)}s;--d:${Math.round(r() * 3000)}ms" cx="${Math.round(r() * 1080)}" cy="${Math.round(r() * 1900)}" r="${(1.5 + r() * 3.5).toFixed(1)}" fill="${C.paper}"/>`;
-  sky += `<g class="drift" style="--t:10s;--dx:-14px;--dy:14px;--dr:-8deg"><circle cx="930" cy="180" r="70" fill="${C.butter}"/><circle cx="902" cy="162" r="62" fill="${C.night}"/></g>`;
+  sky += `<circle class="pop" style="--d:900ms" cx="912" cy="122" r="76" fill="${C.night}"/>`; // the dot arrives as a full moon, then wanes
   p.raw(sky, false);
   p.t('Your Claude clock', { y: 150, size: 54, font: SANS, weight: 600 });
   const head = `Peak hour: ${clock(peak)}`;
-  p.t(head, { size: fit(head, 130, 900), italic: true, weight: 800, fill: C.butter });
+  p.t(head, { size: fit(head, 130, 800), italic: true, weight: 800, fill: C.butter });
   let g = `<circle cx="${cx}" cy="${cy}" r="${r0 - 26}" fill="none" stroke="${C.paper}" stroke-opacity=".25" stroke-width="3"/>`;
   s.hours.forEach((n, h) => {
     const a = (h / 24) * 2 * Math.PI - Math.PI / 2, len = 14 + 270 * (n / max);
@@ -428,14 +515,14 @@ function clockCard(s) {
     p.t(late, { size: fit(late, 90, 900), italic: true, weight: 800 });
   }
   const night = s.hours.slice(0, 5).reduce((a, b) => a + b, 0) / Math.max(1, s.prompts);
-  p.t(roast(s, 'clock', night > 0.2 ? `${Math.round(night * 100)}% of your prompts land between midnight and 5 AM. Go to bed.` : 'Suspiciously healthy hours. Who are you.'), { y: 1600, size: 44, font: SANS, weight: 600, fill: C.butter });
-  return { id: 'clock', bg: C.night, fg: C.paper, body: p.done() };
+  p.t(roast(s, 'clock', night > 0.2 ? `${Math.round(night * 100)}% of your prompts land between midnight and 5 AM. Go to bed.` : 'Suspiciously healthy hours. Who are you.'), { y: 1600, size: 44, font: SANS, weight: 600, fill: C.butter, d: 2800 });
+  return { id: 'clock', bg: C.night, fg: C.paper, orb: [944, 146, 86, C.butter], body: p.done() };
 }
 
 function streak(s) {
   const p = pen(C.paper);
   p.t('Your year, day by day', { y: 150, size: 54, font: SANS, weight: 600 });
-  p.t(`${s.streak}-day streak`, { size: 150, italic: true, weight: 800, n: s.streak, suf: '-day streak' });
+  p.t(`${s.streak}-day streak`, { size: fit(`${s.streak}-day streak`, 150, 760), italic: true, weight: 800, n: s.streak, suf: '-day streak' });
   const top = p.y + 70, cell = 34, max = Math.max(1, ...[...s.heat].map((c) => parseInt(c, 36)));
   let g = '', doy = 0;
   for (let m = 0; m < 12; m++) {
@@ -450,14 +537,14 @@ function streak(s) {
   p.gap(top + 4 * 240 - p.y - 10);
   if (s.busiest) p.t(`Busiest day: ${prettyDate(s.busiest[0])}, with ${plural(s.busiest[1], 'prompt')}.`, { size: 46, font: SANS, weight: 600 });
   p.t(`Longest disappearance: ${plural(s.gap, 'day')}.`, { size: 46, font: SANS, weight: 600 });
-  p.t(roast(s, 'streak', s.gap > 21 ? 'Claude assumed you had found someone else.' : s.streak > 20 ? 'Touching grass remains on the backlog.' : 'Consistent enough to count. Barely.'), { size: 48, italic: true, weight: 800, fill: C.butter });
-  return { id: 'streak', bg: C.olive, fg: C.paper, body: p.done() };
+  p.t(roast(s, 'streak', s.gap > 21 ? 'Claude assumed you had found someone else.' : s.streak > 20 ? 'Touching grass remains on the backlog.' : 'Consistent enough to count. Barely.'), { y: Math.max(p.y + 30, 1630), size: 48, italic: true, weight: 800, fill: C.butter, d: 2800 });
+  return { id: 'streak', bg: C.olive, fg: C.paper, orb: [1050, 60, 170, C.butter], body: p.done() };
 }
 
 function phrases(s) {
   if (!s.priv || !s.priv.phrases.length) return null;
   const p = pen(C.ink);
-  p.raw(`<g class="drift" style="--t:10s"><text x="1040" y="620" text-anchor="end" font-family="${SERIF}" font-weight="800" font-size="900" fill="${C.clay}" opacity=".35">”</text></g>`, false);
+  p.raw(`<text class="pop" style="--d:600ms" x="968" y="262" text-anchor="middle" font-family="${SERIF}" font-weight="800" font-size="330" fill="${C.butter}">”</text>`, false);
   p.t('Things you say a lot', { y: 150, size: 54, font: SANS, weight: 600 });
   p.gap(30);
   s.priv.phrases.forEach(([text, n], i) => {
@@ -469,7 +556,7 @@ function phrases(s) {
   if (s.priv.shortest) p.t(`Shortest prompt of the year: “${s.priv.shortest}”`, { y: Math.max(p.y + 30, 1420), size: 46, font: SANS, weight: 600 });
   if (s.priv.first) p.t(`It all started with: “${s.priv.first}”`, { size: 42, italic: true });
   p.t(roast(s, 'phrases', 'Shown only on your device. These never go in your share link.'), { y: 1710, size: 34, font: SANS, weight: 500, op: 0.75 });
-  return { id: 'phrases', bg: C.butter, fg: C.ink, body: p.done() };
+  return { id: 'phrases', bg: C.butter, fg: C.ink, orb: [1000, 100, 160, C.clay], body: p.done() };
 }
 
 function delegate(s) {
@@ -479,23 +566,23 @@ function delegate(s) {
   p.t(`For every word you typed, Claude wrote ${commas(ratio)}`, { size: 112, italic: true, weight: 800, lh: 1.04 });
   const R = 350, r = Math.max(8, R / Math.sqrt(ratio)), cy = Math.max(p.y + 100 + R, 1060);
   p.raw(`<g class="spin" style="--t:80s"><circle cx="620" cy="${cy}" r="${R + 34}" fill="none" stroke="${C.butter}" stroke-width="5" stroke-dasharray="4 26" stroke-linecap="round"/></g>` +
-    `<g class="pop" style="--d:600ms"><circle cx="620" cy="${cy}" r="${R}" fill="${C.clay}"/><circle cx="620" cy="${cy}" r="${R}" fill="url(#dots)" opacity=".2"/>` +
-    `<text x="620" y="${cy + 30}" text-anchor="middle" font-family="${SERIF}" font-style="italic" font-weight="800" font-size="110" fill="${C.ink}">Claude</text></g>` +
+    `<circle class="fade" style="--d:700ms" cx="620" cy="${cy}" r="${R}" fill="url(#dots)" opacity=".2"/>` +
+    `<g class="pop" style="--d:800ms"><text x="620" y="${cy + 30}" text-anchor="middle" font-family="${SERIF}" font-style="italic" font-weight="800" font-size="110" fill="${C.ink}">Claude</text></g>` +
     `<g class="pop" style="--d:1300ms"><circle cx="150" cy="${cy + R - r}" r="${r.toFixed(1)}" fill="${C.butter}"/></g>` +
     `<text class="a" style="--d:1400ms" x="150" y="${cy + R + 58}" text-anchor="middle" font-family="${SANS}" font-weight="700" font-size="38" fill="${C.butter}">You</text>`, false);
   p.t(`${commas(s.words)} words from you. ${commas(s.lines)} lines of files from Claude.`, { y: cy + R + 96, size: 44, font: SANS, weight: 600 });
-  p.t(roast(s, 'delegate', ratio > 150 ? 'Pure management. You should have a corner office.' : ratio > 30 ? 'A healthy working relationship, heavily tilted.' : 'You actually pull your weight. Rare.'), { size: 48, italic: true, weight: 800, fill: C.butter });
-  return { id: 'delegate', bg: C.plum, fg: C.paper, body: p.done() };
+  p.t(roast(s, 'delegate', ratio > 150 ? 'Pure management. You should have a corner office.' : ratio > 30 ? 'A healthy working relationship, heavily tilted.' : 'You actually pull your weight. Rare.'), { size: 48, italic: true, weight: 800, fill: C.butter, d: 2800 });
+  return { id: 'delegate', bg: C.plum, fg: C.paper, orb: [620, cy, R, C.clay], body: p.done() };
 }
 
 function animal(s) {
   const p = pen(C.ink), [name, emoji, line] = ANIMALS[s.animal], size = fit(name, 230, 900);
   p.t('Your Claude spirit animal', { y: 150, size: 54, font: SANS, weight: 600 });
-  p.raw(`<g class="pop" style="--d:200ms"><circle cx="540" cy="730" r="410" fill="${C.paper}"/></g>` + sil(emoji, 540, 730, 500, 'ink', 650), false);
-  p.raw(letters(name, 86, 1410, size, C.ink, 1100, 60), false);
-  p.t(roast(s, 'animal', line), { y: 1440, size: 54, font: SANS, weight: 600, lh: 1.22 });
+  p.raw(sil(emoji, 540, 730, 500, 'ink', 900), false);
+  p.raw(letters(name, 86, 1410, size, C.ink, 1400, 60), false);
+  p.t(roast(s, 'animal', line), { y: 1440, size: 54, font: SANS, weight: 600, lh: 1.22, d: 2400 });
   p.gap(30).t(`Peaks at ${clock(peakHour(s))}. Manners: ${mannersLabel(s.score).toLowerCase()}. Longest session: ${s.marathon >= 120 ? Math.round(s.marathon / 60) + ' hours' : s.marathon + ' minutes'}.`, { size: 40, italic: true });
-  return { id: 'animal', bg: C.clay, fg: C.ink, body: p.done() };
+  return { id: 'animal', bg: C.clay, fg: C.ink, orb: [540, 730, 410, C.paper], body: p.done() };
 }
 
 function summary(s, site) {
@@ -504,77 +591,102 @@ function summary(s, site) {
   p.t(title(s), { y: 100, size: hs, italic: true, weight: 800, lh: 1.02 });
   p.t('Claude Wrapped', { size: hs, italic: true, weight: 800, lh: 1.02, fill: C.clay });
   const top = Math.round(p.y + 70);
-  p.raw(`<rect x="90" y="${top}" width="900" height="340" rx="56" fill="${C.clay}"/>` + sil(emoji, 270, top + 170, 250, 'ink', 500) +
-    `<text x="450" y="${top + 130}" font-family="${SANS}" font-size="34" font-weight="700" fill="${C.ink}">Spirit animal</text>` +
-    `<text x="450" y="${top + 240}" font-family="${SERIF}" font-style="italic" font-weight="800" font-size="${fit(name, 112, 500)}" fill="${C.ink}">${name}</text>`);
+  p.raw(`<rect class="growx" style="--d:450ms" x="90" y="${top}" width="900" height="340" rx="56" fill="${C.clay}"/><circle class="pop" style="--d:800ms" cx="270" cy="${top + 170}" r="132" fill="${C.paper}"/>` + sil(emoji, 270, top + 170, 170, 'ink', 1000) +
+    `<text class="a" style="--d:900ms" x="450" y="${top + 130}" font-family="${SANS}" font-size="34" font-weight="700" fill="${C.ink}">Spirit animal</text>` +
+    `<text class="a" style="--d:1000ms" x="450" y="${top + 240}" font-family="${SERIF}" font-style="italic" font-weight="800" font-size="${fit(name, 112, 500)}" fill="${C.ink}">${name}</text>`, false);
   const rows = [s.total ? ['Tokens', bigText(s.total)] : ['Active days', commas(s.activeDays)], ['Prompts', commas(s.prompts)], ['Manners', mannersLabel(s.score)], ['Peak hour', clock(peakHour(s))], ['Longest streak', plural(s.streak, 'day')],
     ['“You’re absolutely right!”', `${commas(s.right)} times`], ['Top model', s.models[0] ? s.models[0][0][0].toUpperCase() + s.models[0][0].slice(1) : 'None yet'], ['Top tool', s.tools[0] ? s.tools[0][0] : 'None yet']];
   let g = '';
   rows.forEach(([k, v], i) => {
     const x = 90 + (i % 2) * 470, y = top + 460 + Math.floor(i / 2) * 182;
-    g += `<g class="a" style="--d:${800 + i * 100}ms"><line x1="${x}" y1="${y - 50}" x2="${x + 430}" y2="${y - 50}" stroke="${C.ink}" stroke-width="3"/>` +
+    g += `<g class="a" style="--d:${1300 + i * 90}ms"><line x1="${x}" y1="${y - 50}" x2="${x + 430}" y2="${y - 50}" stroke="${C.ink}" stroke-width="3"/>` +
       `<text x="${x}" y="${y}" font-family="${SANS}" font-size="30" font-weight="700" fill="${C.ink}" opacity=".7">${esc(k)}</text>` +
       `<text x="${x}" y="${y + 82}" font-family="${SERIF}" font-style="italic" font-weight="800" font-size="${fit(v, 78, 430)}" fill="${C.ink}">${esc(clip(v, fit(v, 78, 430), 425))}</text></g>`;
   });
   p.raw(g, false);
   p.t(`Get yours at ${site.replace(/^https?:\/\//, '').replace(/\/$/, '')}`, { y: 1730, size: 36, font: SANS, weight: 700 });
-  return { id: 'summary', bg: C.paper, fg: C.ink, body: p.done() };
+  return { id: 'summary', bg: C.paper, fg: C.ink, orb: [260, top + 170, 170, C.clay], body: p.done() };
 }
 
 function versus(a, b) {
   const p = pen(C.paper), A = ANIMALS[a.animal], B = ANIMALS[b.animal];
-    p.t('Tale of the tape', { y: 130, size: 116, italic: true, weight: 800, fill: C.butter });
-  p.raw(sil(A[1], 290, 470, 220, 'paper', 300) + sil(B[1], 790, 470, 220, 'paper', 500) +
-    `<text class="pop" style="--d:700ms" x="540" y="500" text-anchor="middle" font-family="${SERIF}" font-style="italic" font-weight="800" font-size="90" fill="${C.clay}">vs</text>` +
-    `<text x="290" y="660" text-anchor="middle" font-family="${SANS}" font-size="46" font-weight="700" fill="${C.paper}">${esc(clip(a.n || 'You', 46, 440, SANS, 700, false))}</text>` +
-    `<text x="790" y="660" text-anchor="middle" font-family="${SANS}" font-size="46" font-weight="700" fill="${C.paper}">${esc(clip(b.n || 'Them', 46, 440, SANS, 700, false))}</text>` +
-    `<text x="290" y="712" text-anchor="middle" font-family="${SERIF}" font-style="italic" font-size="40" fill="${C.paper}">${A[0]}</text>` +
-    `<text x="790" y="712" text-anchor="middle" font-family="${SERIF}" font-style="italic" font-size="40" fill="${C.paper}">${B[0]}</text>`, false);
-  const night = (s) => Math.round(100 * s.hours.slice(0, 5).reduce((x, y) => x + y, 0) / Math.max(1, s.prompts));
-  const rows = [['Tokens', a.total, b.total, short], ['Prompts', a.prompts, b.prompts, short], ['Manners score', a.score, b.score, String], ['After-midnight prompts', night(a), night(b), (v) => v + '%'],
+  const an = clip(a.n || 'You', 46, 400, SANS, 700, false), bn = clip(b.n || 'Them', 46, 400, SANS, 700, false);
+  p.t('Head to head', { y: 110, size: 124, italic: true, weight: 800, fill: C.butter });
+  p.raw(sil(A[1], 250, 500, 230, 'paper', 500) + sil(B[1], 830, 500, 230, 'paper', 650) +
+    `<text class="pop" style="--d:800ms" x="536" y="496" text-anchor="middle" font-family="${SERIF}" font-style="italic" font-weight="800" font-size="84" fill="${C.ink}">vs</text>` +
+    [[250, an, A[0], C.clay], [830, bn, B[0], C.sky]].map(([x, n, kind, col], i) => `<g class="a" style="--d:${800 + i * 150}ms">` +
+      `<text x="${x}" y="690" text-anchor="middle" font-family="${SANS}" font-size="46" font-weight="700" fill="${col}">${esc(n)}</text>` +
+      `<text x="${x}" y="742" text-anchor="middle" font-family="${SERIF}" font-style="italic" font-size="40" fill="${C.paper}">${kind}</text></g>`).join(''), false);
+  const night = (s) => Math.min(100, Math.round(100 * s.hours.slice(0, 5).reduce((x, y) => x + y, 0) / Math.max(1, s.prompts)));
+  const rows = [['Tokens', a.total, b.total, short], ['Prompts', a.prompts, b.prompts, short], ['Manners score', a.score, b.score, String], ['After midnight', night(a), night(b), (v) => v + '%'],
     ['Longest streak', a.streak, b.streak, (v) => v + 'd'], ['Times braking', a.interrupts + a.rejected, b.interrupts + b.rejected, short], ['“You’re absolutely right!”', a.right, b.right, short]];
-  let g = '', wins = 0;
+  let g = '', wa = 0, wb = 0;
   rows.forEach(([k, x, y, f], i) => {
-    const yy = 810 + i * 120, aw = x > y, bw = y > x; if (aw) wins++; if (bw) wins--;
-    g += `<g class="a" style="--d:${900 + i * 130}ms"><text x="540" y="${yy}" text-anchor="middle" font-family="${SANS}" font-size="30" font-weight="700" fill="${C.paper}" opacity=".7">${esc(k)}</text>` +
-      `<text x="290" y="${yy + 68}" text-anchor="middle" font-family="${SERIF}" font-style="italic" font-weight="800" font-size="74" fill="${aw ? C.butter : C.paper}" opacity="${aw || !bw ? 1 : 0.6}">${esc(f(x))}</text>` +
-      `<text x="790" y="${yy + 68}" text-anchor="middle" font-family="${SERIF}" font-style="italic" font-weight="800" font-size="74" fill="${bw ? C.butter : C.paper}" opacity="${bw || !aw ? 1 : 0.6}">${esc(f(y))}</text></g>`;
+    const yy = 880 + i * 108, aw = x > y, bw = y > x, d = 1200 + i * 130; if (aw) wa++; if (bw) wb++;
+    // Each bar is split where the two of you meet: the longer side is winning that row.
+    const cut = 90 + 900 * (x + y ? Math.max(0.04, Math.min(0.96, x / (x + y))) : 0.5);
+    g += `<g class="a" style="--d:${d}ms"><text x="540" y="${yy}" text-anchor="middle" font-family="${SANS}" font-size="30" font-weight="600" fill="${C.paper}" opacity=".75">${esc(k)}</text>` +
+      `<text x="90" y="${yy + 6}" font-family="${SERIF}" font-style="italic" font-weight="800" font-size="60" fill="${C.paper}" opacity="${aw || !bw ? 1 : 0.55}">${esc(f(x))}</text>` +
+      `<text x="990" y="${yy + 6}" text-anchor="end" font-family="${SERIF}" font-style="italic" font-weight="800" font-size="60" fill="${C.paper}" opacity="${bw || !aw ? 1 : 0.55}">${esc(f(y))}</text></g>` +
+      `<rect class="growx" style="--d:${d + 150}ms" x="90" y="${yy + 26}" width="900" height="16" rx="8" fill="${C.sky}"/>` +
+      `<rect class="growx" style="--d:${d + 350}ms" x="90" y="${yy + 26}" width="${(cut - 90).toFixed(0)}" height="16" rx="8" fill="${C.clay}"/>` +
+      `<rect class="pop" style="--d:${d + 800}ms" x="${(cut - 5).toFixed(0)}" y="${yy + 16}" width="10" height="36" rx="5" fill="${C.paper}"/>`;
   });
   p.raw(g, false);
-  const winner = wins > 0 ? (a.n || 'You') : wins < 0 ? (b.n || 'They') : null;
-  p.t(winner ? `${winner} ${winner === 'You' || winner === 'They' ? 'take' : 'takes'} it. More of everything, for better or worse.` : 'A dead heat. You deserve each other.', { y: 1660, size: 46, italic: true, weight: 800, fill: C.butter });
-  return { id: 'versus', bg: C.ink, fg: C.paper, body: p.done() };
+  const winner = wa > wb ? (a.n || 'You') : wb > wa ? (b.n || 'They') : null;
+  p.t(winner ? `${winner} ${winner === 'You' || winner === 'They' ? 'take' : 'takes'} it, ${Math.max(wa, wb)} rows to ${Math.min(wa, wb)}. More of everything, for better or worse.` : 'A dead heat. You deserve each other.', { y: 1640, size: 46, italic: true, weight: 800, fill: C.butter, d: 2600 });
+  return { id: 'versus', bg: C.ink, fg: C.paper, orb: [540, 470, 88, C.clay], body: p.done() };
 }
 
-function frame(card, w = 1080, embedFonts = false) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" width="${w}" height="${w * 16 / 9}"><defs>` +
+function frame(card, { fonts = false, part = 'all' } = {}) {
+  const all = part === 'all', [ox, oy, or, of] = card.orb;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" ${all ? 'width="1080" height="1920"' : 'class="fit"'}><defs>` +
     `<filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .55 0"/></filter>` +
     flat('flat-ink', C.ink) + flat('flat-paper', C.paper) +
-    (embedFonts ? `<style>${FONT_CSS}</style>` : '') + `<pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(24)"><circle cx="11" cy="11" r="5" fill="${C.ink}"/></pattern></defs>` +
-    `<rect width="1080" height="1920" fill="${card.bg}"/>${card.body}` +
-    `<rect width="1080" height="1920" filter="url(#grain)" opacity=".16" pointer-events="none"/>` +
+    (fonts ? `<style>${FONT_CSS}</style>` : '') + `<pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(24)"><circle cx="11" cy="11" r="5" fill="${C.ink}"/></pattern></defs>` +
+    (all ? `<rect width="1080" height="1920" fill="${card.bg}"/><circle cx="${ox}" cy="${oy}" r="${or}" fill="${of}"/>` : '') + card.body +
+    (all ? `<rect width="1080" height="1920" filter="url(#grain)" opacity=".16" pointer-events="none"/>` : '') +
     `<text x="90" y="1860" font-family="${SANS}" font-size="28" font-weight="600" fill="${card.fg}" opacity=".7">Claude Wrapped, an unofficial fan project</text></svg>`;
 }
 
-// ---------- demo data for the landing page ----------
-const DEMO = clean({ y: new Date().getFullYear(), n: 'Demo', from: '2026-01-03', to: '2026-12-01', tok: { in: 4e5, out: 2.1e7, cr: 6.8e9, cw: 9e7 }, prompts: 4210, words: 96000, sessions: 610, activeDays: 201,
-  hours: [90, 60, 31, 12, 4, 2, 5, 20, 80, 190, 260, 280, 210, 240, 300, 330, 310, 250, 190, 170, 200, 240, 210, 150], latest: [3, 47, 2],
-  heat: Array.from({ length: 365 }, (_, i) => ((i * 7919) % 11 < 6 ? ((i * 31) % 20).toString(36) : '0')).join(''), streak: 23, gap: 9, busiest: ['2026-03-14', 188],
-  man: { please: 412, thanks: 96, sorry: 12, swear: 41, caps: 9, nope: 133 }, score: 66, right: 318, interrupts: 207, rejected: 64, lines: 84210, marathon: 412, models: [['opus', 9], ['sonnet', 4]], tools: [['Bash', 9], ['Edit', 5]], animal: 'raccoon',
-  priv: { phrases: [['make it better', 61], ['try again', 44], ['why is this broken', 19], ['just do it', 12]], shortest: 'ugh', first: 'ok so I have an idea and it might be bad' } });
+// ---------- the example on the landing page ----------
+// A real year, shared by the project's author: the same numbers-only data a share link carries.
+const EXAMPLE = clean({"v":1,"y":2026,"from":"2026-05-09","to":"2026-12-04","tok":{"in":126871,"out":15352676,"cr":13241912169,"cw":130347724},"prompts":1132,"words":52387,"sessions":50,"activeDays":32,"hours":[133,127,68,36,17,3,3,2,0,22,24,8,10,17,43,58,68,80,79,48,16,47,118,105],"latest":[3,56,3],"heat":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006z0000000100000000000000000000h0zeo000zhz0103zz8000xzzz0000000000000j00000000000000000000zz00000000000e50000v00000000030000000000000000000000000000000000000007000000000000000000000000000000000000z0zz0000000z00j000000000000000000000000000","streak":4,"gap":39,"busiest":["2026-06-10",151],"man":{"please":58,"thanks":1,"sorry":1,"swear":1,"caps":0,"nope":14},"score":56,"right":15,"interrupts":3,"rejected":75,"lines":31417,"marathon":10439,"thinkMin":522,"models":[["opus",8386880],["haiku",4814714],["fable",1853188]],"tools":[["Bash",14929],["Artifact",7920],["ArtifactData",6819],["Read",2064]],"animal":"camel","n":"Swayam","r":{"tokens":"13 billion tokens. Somewhere a data center has your name on a fan.","manners":"58 pleases, 1 thank you. You ask nicely and then vanish without a word.","right":"Only 15 times. Either Claude is nailing it or you have stopped arguing.","trust":"75 refusals and 3 interruptions. You don't stop Claude mid-sentence, you just say no.","clock":"A third of your prompts land after midnight. Peak hour: 12 AM. Sleep is a rumor.","streak":"A 4-day streak and a 39-day disappearance. Commitment issues, but make it seasonal.","delegate":"You type one word, Claude writes 200-plus. That is not pairing, that is management.","animal":"One session ran 174 hours. No breaks, no water, straight across the desert."}});
 
 // ---------- story player ----------
 const $ = (id) => document.getElementById(id);
 const W = window.__WRAPPED__;
 const CARD_MS = 9000, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let cards = [], at = 0, mine = null, other = null, styleName = 'Clay', elapsed = 0, held = false, last = 0;
+let cards = [], at = 0, mine = null, other = null, otherCode = null, styleName = 'Clay', elapsed = 0, held = false, last = 0, tab = 'story', shown = null;
 // The share site is this page when it is served over the web, otherwise the public one.
 let site = (W && W.site) || (/^https?:$/.test(location.protocol) ? location.origin + location.pathname : SITE), myCode = W && W.code;
+// The "Get yours" page is one more scene for the dot to travel to: it lands as the headline's full stop.
+// Once there, an ordinary HTML dot takes its place so it scrolls and resizes with the text.
+let landing = 0;
+function stopOrb() {
+  const r = $('stop').getBoundingClientRect(), b = $('orbs').getBoundingClientRect(), k = Math.min(b.width / 1080, b.height / 1920);
+  return [(r.left + r.width / 2 - b.left - (b.width - 1080 * k) / 2) / k, (r.top + r.height / 2 - b.top - (b.height - 1920 * k) / 2) / k, r.width / 2 / k, C.clay];
+}
+const getScene = () => ({ id: 'get', bg: C.paper, fg: C.ink, orb: stopOrb(), body: '' });
+function land(on) {
+  clearTimeout(landing);
+  if (on) { landing = setTimeout(() => document.body.classList.add('landed'), still ? 0 : 1000); return; }
+  if (!document.body.classList.contains('landed')) return;
+  const o = stopOrb(), orb = $('orb'); // pick the dot back up from wherever the page has scrolled to
+  if (shown) shown.orb = o;
+  orb.style.transition = 'none'; orb.style.transform = `translate(${o[0]}px,${o[1]}px) scale(${o[2] / 100})`; void orb.getBoundingClientRect(); orb.style.transition = '';
+  document.body.classList.remove('landed');
+}
+const roomy = () => document.body.classList.toggle('wide', innerWidth >= (innerHeight - (W ? 0 : 58) - 102) * 0.5625 + 560);
 
+const NAMES = { intro: 'Start', tokens: 'Tokens', manners: 'Manners', right: 'Claude caves', trust: 'Trust issues', clock: 'Clock', streak: 'Streak', phrases: 'Catchphrases', delegate: 'Division of labor', animal: 'Spirit animal', summary: 'Summary', versus: 'Head to head' };
 function buildCards(s, vs) {
   cards = [intro, tokens, manners, right, trust, clockCard, streak, phrases, delegate, animal, (x) => summary(x, site)].map((f) => f(s)).filter(Boolean);
   if (vs) cards.push(versus(s, vs));
-  $('bars').innerHTML = cards.map(() => '<i><b></b></i>').join('');
+  $('bars').innerHTML = cards.map((c) => `<button aria-label="Go to ${NAMES[c.id]}"><i><b></b></i></button>`).join('');
+  [...$('bars').children].forEach((b, k) => { b.onclick = () => show(k); });
+  $('toc').innerHTML = cards.map((c) => `<button>${NAMES[c.id]}</button>`).join('');
+  [...$('toc').children].forEach((b, k) => { b.onclick = () => show(k); });
 }
 function countUp(root) {
   if (still) return;
@@ -591,30 +703,58 @@ function countUp(root) {
     requestAnimationFrame(tick);
   });
 }
-function show(i, dir = 1) {
-  const next = Math.max(0, Math.min(cards.length - 1, i));
-  $('under').innerHTML = next === at ? '' : frame(cards[at]); // finished state of the card being left
-  at = next; elapsed = 0;
-  $('card').style.setProperty('--ox', dir < 0 ? '0%' : '100%');
-  $('card').innerHTML = frame(cards[at]);
-  $('bars').style.color = cards[at].fg;
-  [...$('bars').children].forEach((b, k) => { b.firstChild.style.width = k < at ? '100%' : '0'; });
+// Where a point of the 1080 x 1920 card lands in the window.
+function toPx(x, y) {
+  const b = $('orbs').getBoundingClientRect(), k = Math.min(b.width / 1080, b.height / 1920);
+  return [b.left + (b.width - 1080 * k) / 2 + x * k, b.top + (b.height - 1920 * k) / 2 + y * k];
+}
+// Every scene change is the same move: the old card steps back, the new color opens out of the dot,
+// and the dot travels to the place it holds in the next card.
+function paint(scene) {
+  const prev = shown; shown = scene;
+  const [wx, wy] = toPx(...(prev || scene).orb);
+  $('under').style.background = (prev || scene).bg;
+  $('under').innerHTML = prev && prev !== scene && prev.body ? frame(prev, { part: 'front' }) : '';
+  for (const el of [$('back'), $('card')]) {
+    el.style.setProperty('--wx', wx.toFixed(1) + 'px'); el.style.setProperty('--wy', wy.toFixed(1) + 'px');
+    el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; // restart the wipe
+  }
+  $('back').style.background = scene.bg;
+  $('card').innerHTML = scene.body ? frame(scene, { part: 'front' }) : '';
+  const [x, y, r, fill] = scene.orb;
+  $('orb').style.transform = `translate(${x}px,${y}px) scale(${r / 100})`;
+  $('orb').style.fill = fill;
+  for (const [k, v] of [['--fg', scene.fg], ['--bg', scene.bg], ['--accent', C.clay]]) document.body.style.setProperty(k, v);
   countUp($('card'));
 }
+function show(i) {
+  at = Math.max(0, Math.min(cards.length - 1, i)); elapsed = 0;
+  paint(cards[at]);
+  $('bars').querySelectorAll('b').forEach((b, k) => { b.style.width = k < at ? '100%' : '0'; });
+  [...$('toc').children].forEach((b, k) => { b.setAttribute('aria-current', k === at); });
+}
+function setTab(name) {
+  land(false); // while the Get page is still laid out
+  tab = name === 'get' ? 'get' : 'story';
+  document.body.classList.toggle('get', tab === 'get');
+  $('tab-story').setAttribute('aria-selected', tab === 'story');
+  $('tab-get').setAttribute('aria-selected', tab === 'get');
+  if (tab === 'get') { paint(getScene()); land(true); } else show(at);
+}
 function tick(now) {
-  const paused = held || still || document.hidden || !!document.querySelector('.modal.open');
+  const paused = held || still || document.hidden || tab === 'get' || !!document.querySelector('.modal.open');
   $('stage').classList.toggle('paused', held);
   if (!paused && at < cards.length - 1) elapsed += now - last;
   last = now;
-  const bar = $('bars').children[at];
-  if (bar) bar.firstChild.style.width = (at === cards.length - 1 || still ? 100 : Math.min(100, (elapsed / CARD_MS) * 100)) + '%';
+  const bar = $('bars').querySelectorAll('b')[at];
+  if (bar) bar.style.width = (at === cards.length - 1 || still ? 100 : Math.min(100, (elapsed / CARD_MS) * 100)) + '%';
   if (elapsed >= CARD_MS && at < cards.length - 1) show(at + 1);
   requestAnimationFrame(tick);
 }
 const note = (html) => { $('note').innerHTML = html; };
 
 async function savePng() {
-  const card = cards[at], url = URL.createObjectURL(new Blob([frame(card, 1080, true)], { type: 'image/svg+xml' }));
+  const card = cards[at], url = URL.createObjectURL(new Blob([frame(card, { fonts: true })], { type: 'image/svg+xml' }));
   try {
     const img = new Image(); img.src = url; await img.decode();
     const cv = Object.assign(document.createElement('canvas'), { width: 1080, height: 1920 });
@@ -636,67 +776,77 @@ function setStyle(name) {
   Object.assign(C, STYLES[styleName]);
   $('style').textContent = 'Style: ' + styleName;
   try { localStorage.setItem('cw-style', styleName); } catch {}
-  if (mine) { buildCards(mine, other); show(at); }
+  if (mine) { buildCards(mine, other); if (tab === 'get') { land(false); paint(getScene()); land(true); } else show(at); }
+}
+function setOther(stats, code) {
+  other = stats; otherCode = stats ? code : null;
 }
 
 async function start() {
   await fontsReady; // text is measured on a canvas, so the fonts must be in first
-  const [codeA, codeB] = location.hash.slice(1).split('.');
-  other = null;
+  const hash = location.hash.slice(1), [codeA, codeB] = hash === 'get' ? [] : hash.split('.');
+  let s = null, problem = '';
+  myCode = W ? W.code : null; setOther(null);
   try {
-    if (W) mine = clean(W.stats);
-    else if (codeA) { mine = await decode(codeA); myCode = codeA; }
-    if (codeB) other = await decode(codeB);
-  } catch (e) { note(esc(e.message)); }
-  $('get').hidden = !!W;
-  $('copy').hidden = $('vs').hidden = !W && !location.hash.slice(1); // nothing to share or compare on the sample story // visitors to the site get the install steps; your own local story does not need them
-  if (!mine) { mine = DEMO; myCode = null; note('This is sample data. Press “Get yours” to make one from your own Claude Code history.'); }
-  else if (!W) note(`${esc(mine.n || 'Someone')} shared this with you. Press “Get yours” to make your own.`);
-  else note('Built on your machine. Your share link holds numbers only, never your prompts.');
+    if (W) s = clean(W.stats);
+    else if (codeA) { s = await decode(codeA); myCode = codeA; }
+    if (s && codeB) setOther(await decode(codeB), codeB);
+  } catch (e) { problem = e.message; }
+  const example = !s;
+  mine = s || EXAMPLE;
+  // Your own local story needs no site chrome; visitors get the two tabs.
+  document.body.classList.toggle('local', !!W);
+  $('top').hidden = !!W;
+  $('tab-story').textContent = example ? 'Example' : `${mine.n ? mine.n + '’s' : 'Their'} story`;
+  $('copy').hidden = $('vs').hidden = example; // nothing to share or compare on the example
+  note(problem ? esc(problem) + ' Showing the example instead.' : example ? 'A real example. Open “Get yours” to make your own.'
+    : W ? 'Built on your machine. Your share link holds numbers only, never your prompts.' : `${esc(mine.n || 'Someone')} shared this with you. Open “Get yours” to make your own.`);
   buildCards(mine, other);
   at = other ? cards.length - 1 : 0;
-  show(at);
+  setTab(hash === 'get' ? 'get' : 'story');
 }
 
 // Tap to move, hold to pause.
 for (const [id, step] of [['next', 1], ['prev', -1]]) {
   const el = $(id); let downAt = 0, viaPointer = false;
   el.addEventListener('pointerdown', () => { downAt = performance.now(); held = true; });
-  el.addEventListener('pointerup', () => { held = false; viaPointer = true; if (performance.now() - downAt < 300) show(at + step, step); });
+  el.addEventListener('pointerup', () => { held = false; viaPointer = true; if (performance.now() - downAt < 300) show(at + step); });
   el.addEventListener('pointerleave', () => { held = false; });
   el.addEventListener('pointercancel', () => { held = false; });
-  el.addEventListener('click', () => { if (!viaPointer) show(at + step, step); viaPointer = false; });
+  el.addEventListener('click', () => { if (!viaPointer) show(at + step); viaPointer = false; });
 }
 addEventListener('keydown', (e) => {
   const open = document.querySelector('.modal.open');
   if (open) { if (e.key === 'Escape') open.classList.remove('open'); return; }
-  if (e.key === 'ArrowRight') show(at + 1, 1);
-  if (e.key === 'ArrowLeft') show(at - 1, -1);
+  if (tab !== 'story') return;
+  if (e.key === 'ArrowRight') show(at + 1);
+  if (e.key === 'ArrowLeft') show(at - 1);
 });
+$('tab-story').onclick = () => setTab('story');
+$('tab-get').onclick = $('cta').onclick = () => setTab('get');
 $('save').onclick = savePng;
 $('style').onclick = () => { const k = Object.keys(STYLES); setStyle(k[(k.indexOf(styleName) + 1) % k.length]); };
 $('copy').onclick = async () => {
-  if (!myCode) return note('Nothing to share yet. This is sample data.');
-  try { await navigator.clipboard.writeText(site + '#' + myCode); note('Share link copied.'); } catch { note('Copy failed. Your link: ' + esc(site + '#' + myCode)); }
+  if (!myCode) return note('Nothing to share yet.');
+  const link = site + '#' + myCode + (otherCode ? '.' + otherCode : '');
+  try { await navigator.clipboard.writeText(link); note(otherCode ? 'Head-to-head link copied. Anyone who opens it sees you both.' : 'Share link copied.'); } catch { note('Copy failed. Your link: ' + esc(link)); }
 };
 $('src').href = REPO;
-$('get').onclick = () => { $('getdlg').classList.add('open'); $('getx').focus(); };
-$('getx').onclick = () => $('getdlg').classList.remove('open');
-$('getdlg').querySelector('form').onsubmit = (e) => e.preventDefault();
-document.querySelectorAll('[data-copy]').forEach((b) => { b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; } catch { b.textContent = 'Select and copy'; } setTimeout(() => { b.textContent = 'Copy'; }, 1600); }; });
+document.querySelectorAll('[data-copy]').forEach((b) => { b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; } catch { b.textContent = 'Select it'; } setTimeout(() => { b.textContent = 'Copy'; }, 1600); }; });
 $('vs').onclick = () => { $('err').textContent = ''; $('cmp').classList.add('open'); $('cmpin').focus(); };
 $('cmpx').onclick = () => $('cmp').classList.remove('open');
 $('cmp').querySelector('form').onsubmit = async (e) => {
   e.preventDefault();
   try {
-    const raw = $('cmpin').value.trim();
-    other = await decode((raw.includes('#') ? raw.split('#').pop() : raw).split('.')[0]);
+    const raw = $('cmpin').value.trim(), code = (raw.includes('#') ? raw.split('#').pop() : raw).split('.')[0];
+    setOther(await decode(code), code);
     $('cmp').classList.remove('open');
     buildCards(mine, other); show(cards.length - 1);
-    note('Save this card, or send them your link so they can see it too.');
+    note(myCode ? 'Save this card. “Copy link” now sends the head-to-head.' : 'Save this card to share it.');
   } catch (err) { $('err').textContent = err.message || 'Could not read that link.'; }
 };
 addEventListener('hashchange', start);
+addEventListener('resize', roomy); roomy();
 try { setStyle(localStorage.getItem('cw-style') || 'Clay'); } catch {}
 start().then(() => { last = performance.now(); requestAnimationFrame(tick); });
 </script>

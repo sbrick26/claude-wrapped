@@ -63,14 +63,16 @@ The same flow as a slash command:
 9. Your Claude spirit animal, one of twelve
 10. Summary card
 
-The story auto-advances with animated reveals (tap to move, hold to pause).
+The story auto-advances with animated reveals: tap to move, hold to pause, or press a bar at the top
+to jump to any card. One dot travels through the whole story and becomes part of every card.
 Every card saves as a 1080×1920 PNG. Three color styles: Clay, Neon, Print.
 With the plugin, Claude writes a one-line roast for each card from your numbers.
 
 ## Compare with a friend
 
-Press "Compare with a friend" and paste their share link to get a head-to-head card.
-A link of the form `…/#yours.theirs` opens straight to the comparison.
+Press "Compare" and paste their share link to get a head-to-head card: seven rows, each a
+tug-of-war bar, and a verdict. After that, "Copy link" copies a combined link of the form
+`…/#yours.theirs`, which opens straight to the comparison for anyone.
 
 ## Privacy and security
 
@@ -98,9 +100,13 @@ Claude Code deletes session logs after 30 days by default, so token and tool num
 the last month while prompt-based cards cover the whole year. To keep a full year for next time,
 set `"cleanupPeriodDays": 400` in `~/.claude/settings.json`.
 
-## Hosting the share site
+## The site
 
-The site is the single file `index.html`. Enable GitHub Pages on the repo root, then set the
+The site is the single file `index.html`. It has two tabs: **Example**, a real year playing full
+screen (it fills a monitor and a phone alike), and **Get yours**, the two ways to make your own.
+Opening a share link shows that person's story in place of the example.
+
+ To host it, enable GitHub Pages on the repo root, then set the
 `SITE` constant in `scripts/wrapped.mjs` (or the `CLAUDE_WRAPPED_SITE` env var) to your Pages URL.
 
 ## Fonts
@@ -113,10 +119,12 @@ SIL Open Font License; the source files and licence texts are in `fonts/`.
 
 `node test/test.mjs` runs the real script against made-up Claude Code folders: no history at all,
 history without session logs, older log formats, corrupt files, resumed sessions, other years, and
-checks that prompt text never reaches the share link.
+checks that prompt text never reaches the share link. It then runs the card code from `index.html`
+itself: every card for every kind of user in all three styles, every head-to-head pairing in both
+orders, real share links decoded and compared, and bad or oversized friend links refused.
 
 `node test/examples.mjs` builds 12 made-up users end to end (night owl, brand-new user, history-only,
-older log format and so on) and writes `examples/gallery.html` so you can look at them side by side.
+older log format and so on) and writes `examples/gallery.html` so you can look at them side by side, head-to-head cards included.
 
 ## Adding a card or a style
 
