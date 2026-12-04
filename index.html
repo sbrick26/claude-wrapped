@@ -653,15 +653,24 @@ function versus(a, b) {
   return { id: 'versus', bg: C.ink, fg: C.paper, orb: [540, 470, 88, C.clay], body: p.done() };
 }
 
+// Fraunces changes shape with its optical size. Left on auto, Chrome sometimes picks that size from how big
+// the card is on screen, and a headline comes out wider than it was measured. Pinning it to the font size,
+// which is what the measuring canvas uses, keeps every card inside its margins at every window size.
+const pinOpsz = (svg) => svg.replace(/<text\b[^>]*>/g, (tag) => {
+  const size = +(tag.match(/font-size="([\d.]+)"/) || [])[1];
+  if (!size || !tag.includes("'Fraunces'")) return tag;
+  const pin = `font-variation-settings:'opsz' ${Math.max(9, Math.min(144, size))}`;
+  return tag.includes(' style="') ? tag.replace(' style="', ` style="${pin};`) : tag.replace('<text', `<text style="${pin}"`);
+});
 function frame(card, { fonts = false, part = 'all' } = {}) {
   const all = part === 'all', [ox, oy, or, of] = card.orb;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" ${all ? 'width="1080" height="1920"' : 'class="fit"'}><defs>` +
+  return pinOpsz(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" ${all ? 'width="1080" height="1920"' : 'class="fit"'}><defs>` +
     `<filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .55 0"/></filter>` +
     flat('flat-ink', C.ink) + flat('flat-paper', C.paper) +
     (fonts ? `<style>${FONT_CSS}</style>` : '') + `<pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(24)"><circle cx="11" cy="11" r="5" fill="${C.ink}"/></pattern></defs>` +
     (all ? `<rect width="1080" height="1920" fill="${card.bg}"/><circle cx="${ox}" cy="${oy}" r="${or}" fill="${of}"/>` : '') + card.body +
     (all ? `<rect width="1080" height="1920" filter="url(#grain)" opacity=".16" pointer-events="none"/>` : '') +
-    `<text x="90" y="1860" font-family="${SANS}" font-size="28" font-weight="600" fill="${card.fg}" opacity=".7">Claude Wrapped, an unofficial fan project</text></svg>`;
+    `<text x="90" y="1860" font-family="${SANS}" font-size="28" font-weight="600" fill="${card.fg}" opacity=".7">Claude Wrapped, an unofficial fan project</text></svg>`);
 }
 
 // ---------- the example on the landing page ----------
